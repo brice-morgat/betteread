@@ -1,0 +1,35 @@
+# BetterRead
+
+Application web (PWA) pour découvrir des livres, suivre ses lectures et tenir son journal de lecture, avec une synchronisation optionnelle avec Goodreads.
+
+- **Découvrir**: rangées de couvertures, recherche en français (Google Books, Open Library), notes et résumés.
+- **Mes listes**: à lire, en cours (avec progression), lus, et listes personnelles.
+- **Notes de lecture et avis**: écriture même hors ligne, envoyée au retour du réseau.
+- **Goodreads** (optionnel, non officiel): lecture de votre bibliothèque et envoi de vos changements de statut, exécutés dans votre navigateur avec votre propre session.
+
+## Démarrage
+
+```bash
+cp .env.example .env     # puis renseigner AUTH_SECRET (npx auth secret) et, si possible, GOOGLE_BOOKS_API_KEY
+npm install
+npx prisma migrate deploy
+npm run dev
+```
+
+Le service worker (hors ligne) n'est actif qu'en production: `npm run build && npm start`.
+
+Tests: `npm test`. Contrôles: `npx tsc --noEmit` et `npm run lint`.
+
+## Goodreads: avertissement
+
+L'API officielle de Goodreads est fermée. La synchronisation repose sur un script ou un favori qui s'exécute sur goodreads.com avec **votre** session. C'est une approche non officielle, fragile, qui peut contrevenir aux conditions d'utilisation de Goodreads: à utiliser en connaissance de cause, sur votre propre compte. Elle est désactivée tant que vous ne l'activez pas dans les Réglages.
+
+- BetterRead ne stocke aucun cookie, mot de passe ni jeton de session Goodreads.
+- Le script n'appelle qu'une seule adresse d'écriture, codée en dur.
+- L'écriture vers Goodreads est désactivée par défaut.
+
+## Notes de développement
+
+- Node 20.5: Tailwind 3 (la version 4 demande un Node plus récent).
+- `NEXT_DIST_DIR=.next-test npm run build` construit dans un dossier séparé sans écraser celui d'un `next dev`.
+- Les pages Goodreads capturées pour le développement (`GOODREADS_CAPTURE_DIR`) contiennent des données personnelles: elles sont exclues de git.

@@ -1,0 +1,169 @@
+// SQLite en local pour démarrer sans infrastructure.
+// Pour passer sur Postgres (Supabase/Neon): provider = "postgresql" + nouvelle DATABASE_URL.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  shelves   Shelf[]
+  progress  ReadingProgress[]
+  notes     ReadingNote[]
+  reviews   Review[]
+  syncLinks SyncLink[]
+  syncOps   SyncOp[]
+}
+
+// Livre interne, avec références externes par fournisseur (clé: provider + externalId).
+model Book {
+  id            String   @id @default(cuid())
+  title         String
+  authors       String   // JSON: string[]
+  isbn13        String?  @unique
+  coverUrl      String?
+  description   String?
+  pageCount     Int?
+  publishedYear Int?
+  createdAt     DateTime @default(now())
+
+  externalRefs ExternalRef[]
+  syncOps      SyncOp[]
+  shelfItems   ShelfItem[]
+  progress     ReadingProgress[]
+  notes        ReadingNote[]
+  reviews      Review[]
+}
+
+model ExternalRef {
+  id         String @id @default(cuid())
+  bookId     String
+  provider   String // openlibrary | googlebooks | hardcover | goodreads
+  externalId String
+  rating     Float?
+  ratingsCount Int?
+  // Identifiant interne du livre chez le fournisseur (Goodreads: «kca://book/…»), nécessaire pour écrire.
+  apiId      String?
+  book       Book   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, externalId])
+  @@index([bookId])
+}
+
+model Shelf {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  // to-read | reading | read | custom
+  kind      String   @default("custom")
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     ShelfItem[]
+
+  @@unique([userId, name])
+}
+
+model ShelfItem {
+  id        String   @id @default(cuid())
+  shelfId   String
+  bookId    String
+  addedAt   DateTime @default(now())
+  shelf     Shelf    @relation(fields: [shelfId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([shelfId, bookId])
+}
+
+model ReadingProgress {
+  id          String    @id @default(cuid())
+  userId      String
+  bookId      String
+  currentPage Int       @default(0)
+  percent     Int       @default(0)
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  updatedAt   DateTime  @updatedAt
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book        Book      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+}
+
+model ReadingNote {
+  id        String   @id @default(cuid())
+  userId    String
+  bookId    String
+  content   String
+  page      Int?
+  isQuote   Boolean  @default(false)
+  // Identifiant généré sur l'appareil: rend la synchro hors ligne idempotente (pas de doublon si rejouée).
+  clientId  String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([userId, bookId])
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  userId     String
+  bookId     String
+  rating     Float?   // 0,25..5 (Goodreads accepte les quarts d'étoile)
+  content    String
+  visibility String   @default("private") // private | followers | public (V2)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book       Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+}
+
+// File d'attente des changements à répercuter sur Goodreads. Exécutés dans le navigateur de l'utilisateur.
+model SyncOp {
+  id        String   @id @default(cuid())
+  userId    String
+  bookId    String
+  kind      String   // shelve
+  payload   String   // JSON, ex. {"shelfName":"currently-reading"}
+  status    String   @default("pending") // pending | done | failed
+  error     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+}
+
+// État de synchronisation par fournisseur (Goodreads, Hardcover...).
+model SyncLink {
+  id            String    @id @default(cuid())
+  userId        String
+  provider      String
+  encryptedAuth String?   // réservé: aucune session Goodreads n'est stockée côté serveur
+  // Empreinte SHA-256 du jeton de synchro remis à l'utilisateur (le jeton lui-même n'est jamais stocké).
+  tokenHash     String?   @unique
+  // Sel aléatoire: le jeton se recalcule à partir de (AUTH_SECRET, userId, sel), sans jamais être stocké.
+  tokenSalt     String?
+  // Désactivé par défaut: tant que l'utilisateur ne l'active pas, rien n'est jamais écrit sur Goodreads.
+  writeEnabled  Boolean   @default(false)
+  // Identifiant du compte Goodreads (appris dans l'adresse de l'étagère): sert à relire toute la bibliothèque.
+  goodreadsUserId String?
+  lastSyncAt    DateTime?
+  status        String    @default("disconnected")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+}

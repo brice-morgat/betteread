@@ -1,0 +1,132 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { saveReview } from "@/lib/offlineClient";
+import type { NoteDTO, ReviewDTO } from "@/lib/schemas";
+
+const draftKey = (ref: string) => `br:draft:review:${ref}`;
+
+type Draft = { rating: number | null; content: string };
+
+/** Avis final: note sur 5 + texte. Brouillon conservé automatiquement sur l'appareil. */
+export function ReviewEditor({
+  bookRef,
+  initial,
+  notes,
+}: {
+  bookRef: string;
+  initial: ReviewDTO | null;
+  notes: NoteDTO[];
+}) {
+  const [rating, setRating] = useState<number | null>(initial?.rating ?? null);
+  const [content, setContent] = useState(initial?.content ?? "");
+  const [status, setStatus] = useState<"idle" | "saved" | "queued" | "draft">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Reprend un brouillon local non enregistré (fermeture accidentelle, hors ligne…).
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(draftKey(bookRef));
+      if (raw) {
+        const d = JSON.parse(raw) as Draft;
+        setRating(d.rating);
+        setContent(d.content);
+        setStatus("draft");
+      }
+    } catch {
+      /* brouillon illisible: ignoré */
+    }
+  }, [bookRef]);
+
+  function update(next: Draft) {
+    setRating(next.rating);
+    setContent(next.content);
+    setStatus("draft");
+    try {
+      localStorage.setItem(draftKey(bookRef), JSON.stringify(next));
+    } catch {
+      /* stockage plein ou désactivé */
+    }
+  }
+
+  function insertNotes() {
+    const text = [...notes]
+      .reverse() // ordre chronologique de lecture
+      .map((n) => `${n.isQuote ? "« " + n.content + " »" : n.content}${n.page !== null ? ` (p. ${n.page})` : ""}`)
+      .join("\n\n");
+    update({ rating, content: content ? `${content}\n\n${text}` : text });
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const res = await saveReview({ ref: bookRef, rating, content });
+    setBusy(false);
+    if (!res.ok) return setError(res.error);
+    try {
+      localStorage.removeItem(draftKey(bookRef));
+    } catch {
+      /* ignoré */
+    }
+    setStatus(res.queued ? "queued" : "saved");
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <div role="radiogroup" aria-label="Ma note sur 5" className="flex items-center gap-1">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={rating !== null && Math.round(rating) === n}
+            aria-label={`${n} étoile${n > 1 ? "s" : ""}`}
+            onClick={() => update({ rating: rating === n ? null : n, content })} // un clic remplace un éventuel 4,75 par un entier
+            className={`text-3xl leading-none ${rating !== null && n <= Math.round(rating) ? "text-accent" : "text-border"}`}
+          >
+            ★
+          </button>
+        ))}
+        {rating && <span className="ml-2 text-sm text-muted">{rating}/5</span>}
+      </div>
+      <textarea
+        value={content}
+        onChange={(e) => update({ rating, content: e.target.value })}
+        rows={8}
+        maxLength={20000}
+        placeholder="Ce que vous avez pensé du livre…"
+        aria-label="Texte de l'avis"
+        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm leading-relaxed outline-none focus:border-accent"
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          disabled={busy || (!content.trim() && rating === null && !initial)}
+          className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground disabled:opacity-50"
+        >
+          Enregistrer mon avis
+        </button>
+        {notes.length > 0 && (
+          <button
+            type="button"
+            onClick={insertNotes}
+            className="rounded-lg border border-border px-4 py-2 text-sm hover:border-accent"
+          >
+            Insérer mes {notes.length} note{notes.length > 1 ? "s" : ""}
+          </button>
+        )}
+        <span role="status" className="text-sm text-muted">
+          {status === "saved" && "Avis enregistré."}
+          {status === "queued" && "Hors ligne: avis gardé sur l'appareil, envoi au retour du réseau."}
+          {status === "draft" && "Brouillon conservé sur cet appareil."}
+        </span>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}

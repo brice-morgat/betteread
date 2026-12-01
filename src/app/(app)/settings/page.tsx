@@ -1,0 +1,62 @@
+import { auth, signOut } from "@/auth";
+import { GoodreadsConnect } from "@/components/GoodreadsConnect";
+import { GoodreadsTransfer } from "@/components/GoodreadsTransfer";
+import { LangToggle } from "@/components/LangToggle";
+import { db } from "@/lib/db";
+import { getLang } from "@/lib/lang";
+import { opCounts } from "@/lib/syncOps";
+import { currentSyncToken } from "@/lib/syncToken";
+
+export default async function SettingsPage() {
+  const session = await auth();
+  const [lang, link, syncToken, ops] = await Promise.all([
+    getLang(),
+    db.syncLink.findUnique({
+      where: { userId_provider: { userId: session!.user.id, provider: "goodreads" } },
+    }),
+    currentSyncToken(session!.user.id),
+    opCounts(session!.user.id),
+  ]);
+
+  return (
+    <>
+      <h1 className="font-serif text-3xl font-semibold">Réglages</h1>
+
+      <section className="mt-8">
+        <h2 className="mb-1 font-medium">Langue des livres</h2>
+        <p className="mb-3 text-sm text-muted">
+          En français, la recherche et les suggestions se limitent aux éditions françaises.
+        </p>
+        <LangToggle lang={lang} />
+      </section>
+
+      <section className="mt-10">
+        <h2 className="mb-3 font-serif text-xl font-semibold">Goodreads</h2>
+        <GoodreadsConnect
+          status={link?.tokenHash ? link.status : "disconnected"}
+          lastSyncAt={link?.lastSyncAt?.toISOString() ?? null}
+          initialToken={syncToken}
+          writeEnabled={link?.tokenHash ? link.writeEnabled : false}
+          pendingOps={ops.pending}
+          failedOps={ops.failed}
+        />
+        <details className="mt-8">
+          <summary className="cursor-pointer text-sm text-muted">Avancé: import et export par fichier CSV</summary>
+          <div className="mt-4">
+            <GoodreadsTransfer />
+          </div>
+        </details>
+      </section>
+
+      <form
+        className="mt-10"
+        action={async () => {
+          "use server";
+          await signOut({ redirectTo: "/login" });
+        }}
+      >
+        <button className="rounded-lg border border-border bg-surface px-4 py-2 text-sm">Se déconnecter</button>
+      </form>
+    </>
+  );
+}

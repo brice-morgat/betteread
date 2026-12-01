@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 250 248 245;
+  --surface: 255 255 255;
+  --foreground: 28 25 23;
+  --muted: 120 113 108;
+  --border: 231 226 218;
+  --accent: 180 83 42;
+  --accent-foreground: 255 255 255;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: 15 14 13;
+    --surface: 26 24 22;
+    --foreground: 245 242 238;
+    --muted: 168 162 158;
+    --border: 43 40 37;
+    --accent: 224 122 77;
+    --accent-foreground: 15 14 13;
+  }
+}
+
+body {
+  background: rgb(var(--background));
+  color: rgb(var(--foreground));
+  -webkit-font-smoothing: antialiased;
+}
