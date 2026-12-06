@@ -201,9 +201,10 @@ export async function bySubject(subject: string, limit = 20): Promise<CoverItem[
   return r.works.filter((w) => w.cover_id).map(toCover);
 }
 
-export async function booksWithTrope(subject: string, french: boolean): Promise<CoverItem[]> {
+export async function booksWithTrope(subject: string, french: boolean, page = 1): Promise<CoverItem[]> {
   const params = new URLSearchParams({
     q: `subject:"${subject}"`, fields: "key,title,author_name,cover_i,ratings_count,language", limit: "30", sort: "rating",
+    page: String(page),
   });
   type Hit = OLRowWork & { ratings_count?: number; language?: string[] };
   const result = await getJson<{ docs?: Hit[] }>(`${BASE}/search.json?${params}`, 7 * 86400);

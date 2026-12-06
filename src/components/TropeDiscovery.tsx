@@ -6,7 +6,7 @@ import { TROPES } from "@/data/tropes";
 import { db } from "@/lib/db";
 import { bookHrefSync } from "@/lib/library";
 import { detectTropes, tropeHref, tropeLabel, type TropeLang } from "@/lib/tropes";
-import { tropeRow } from "@/lib/providers/tropes";
+import { TROPE_PAGE_SIZE, tropePage } from "@/lib/providers/tropes";
 import { BookBrowser } from "./BookBrowser";
 import { BookCover } from "./BookCover";
 
@@ -54,9 +54,23 @@ async function TaggedBooks({ slug }: { slug: string }) {
   </section>;
 }
 
-async function Suggestions({ slug, lang }: { slug: string; lang: TropeLang }) {
-  const items = await tropeRow(slug, lang);
-  if (items.length >= 3) return <BookBrowser sections={[{ title: "À découvrir", items }]} />;
+const pageLink = "inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm";
+
+async function Suggestions({ slug, lang, page }: { slug: string; lang: TropeLang; page: number }) {
+  const items = await tropePage(slug, lang, page);
+  const href = (n: number) => `${tropeHref(slug)}${n > 1 ? `&page=${n}` : ""}`;
+  const nav = (
+    <nav aria-label="Pages de résultats" className="flex items-center justify-between gap-3">
+      {page > 1 ? <Link className={pageLink} href={href(page - 1)}>← Page précédente</Link> : <span />}
+      {page > 1 && <span className="text-sm text-muted">Page {page}</span>}
+      {items.length >= TROPE_PAGE_SIZE / 2 && page < 10 ? <Link className={pageLink} href={href(page + 1)}>Plus de livres →</Link> : <span />}
+    </nav>
+  );
+  if (items.length >= 3 || page > 1) return <div className="space-y-6">
+    {items.length ? <BookBrowser key={page} sections={[{ title: page > 1 ? `À découvrir, page ${page}` : "À découvrir", items, layout: "grid" }]} />
+      : <p className="text-sm text-muted">Plus de livres trouvés pour ce thème.</p>}
+    {nav}
+  </div>;
   return <div className="text-sm text-muted">
     <p>Peu de livres trouvés pour ce thème pour l’instant.</p>
     {lang === "fr" && <form action={setLang.bind(null, "all")}>
@@ -65,15 +79,15 @@ async function Suggestions({ slug, lang }: { slug: string; lang: TropeLang }) {
   </div>;
 }
 
-export function TropeResults({ slug, lang }: { slug: string; lang: TropeLang }) {
+export function TropeResults({ slug, lang, page = 1 }: { slug: string; lang: TropeLang; page?: number }) {
   return <div className="space-y-7">
     <div>
       <Link href="/" className="inline-flex min-h-11 items-center text-sm text-muted">← Découvrir</Link>
       <h1 className="font-serif text-3xl font-semibold">{tropeLabel(slug, lang)}</h1>
     </div>
-    <Suspense fallback={null}><TaggedBooks slug={slug} /></Suspense>
-    <Suspense fallback={<p role="status" className="text-sm text-muted">Recherche de livres…</p>}>
-      <Suggestions slug={slug} lang={lang} />
+    {page === 1 && <Suspense fallback={null}><TaggedBooks slug={slug} /></Suspense>}
+    <Suspense key={page} fallback={<p role="status" className="text-sm text-muted">Recherche de livres…</p>}>
+      <Suggestions slug={slug} lang={lang} page={page} />
     </Suspense>
   </div>;
 }

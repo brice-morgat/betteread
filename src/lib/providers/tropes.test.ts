@@ -33,6 +33,23 @@ it("retient uniquement les volumes français dont le texte confirme le thème", 
   expect(books.map((b) => b.id)).toEqual(["isbn_9782226429537"]);
 });
 
+it("les pages suivantes gardent les confirmés d'abord puis les volumes français complets, sans répéter la page 1", async () => {
+  const { pageBooks, tropePage, tropeRow } = await import("./tropes");
+  const other = { ...volume, title: "Autre romance", isbn13: "9782070000001", description: "Une histoire d'amour à Paris. ".repeat(6) };
+  expect(pageBooks([other, volume, { ...volume, language: "en", isbn13: "9782070000002" }], "fake-dating").map((b) => b.title))
+    .toEqual([volume.title, other.title]);
+
+  sources.resolve.mockResolvedValue(null);
+  sources.ol.mockResolvedValue([]);
+  sources.google.mockResolvedValueOnce([volume]).mockResolvedValue([volume, other]);
+  const first = await tropeRow("fake-dating", "all");
+  const second = await tropePage("fake-dating", "all", 2);
+  expect(first.map((b) => b.title)).toContain(volume.title);
+  expect(second.map((b) => b.title)).toEqual([other.title]);
+  const offsets = sources.google.mock.calls.map((c) => (c[2] as { offset: number }).offset);
+  expect(Math.max(...offsets)).toBeGreaterThanOrEqual(40);
+});
+
 it("conserve les graines et les confirmations Google si Open Library tombe puis sert le cache", async () => {
   const { tropeRow } = await import("./tropes");
   sources.resolve.mockImplementation(async (title: string, authors: string[]) => ({ id: title, title, authors }));

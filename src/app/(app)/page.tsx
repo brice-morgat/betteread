@@ -96,7 +96,7 @@ export default async function DiscoverPage({
 
   if (trope && !q) {
     return <>{header}<Suspense fallback={<RowSkeleton title={lang === "fr" ? trope.fr : trope.en} />}>
-      <TropeResults slug={trope.slug} lang={lang} />
+      <TropeResults slug={trope.slug} lang={lang} page={page} />
     </Suspense></>;
   }
 
