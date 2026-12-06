@@ -23,6 +23,7 @@ interface GBVolume {
     averageRating?: number;
     ratingsCount?: number;
     categories?: string[];
+    language?: string;
   };
 }
 
@@ -56,6 +57,7 @@ function fromVolume(v: GBVolume): ProviderBook | null {
     rating: i.averageRating,
     ratingsCount: i.ratingsCount,
     genres: genresFromCategories(i.categories),
+    language: i.language,
   };
 }
 

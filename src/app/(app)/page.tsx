@@ -7,19 +7,13 @@ import { currentYear } from "@/lib/goals";
 import { getGoalProgress } from "@/lib/goalsDb";
 import { BookBrowser, BookPanelProvider, CoverSection, type CoverItem } from "@/components/BookBrowser";
 import { LangToggle } from "@/components/LangToggle";
+import { ConvertedRow } from "@/components/ConvertedRow";
 import { CURATED_ROWS, type CuratedRow } from "@/data/curated";
+import { convertedRows, OL_ROWS } from "@/lib/discover";
 import { getLang } from "@/lib/lang";
 import { searchBooks } from "@/lib/providers/aggregate";
 import { curatedList, popularFrance, popularThisMonth, recentFrance } from "@/lib/providers/charts";
 import { bySubject, trending } from "@/lib/providers/openlibrary";
-
-const OL_ROWS: { title: string; subject: string }[] = [
-  { title: "Science-fiction", subject: "science_fiction" },
-  { title: "Fantasy", subject: "fantasy" },
-  { title: "Policier & thriller", subject: "mystery_and_detective_stories" },
-  { title: "Romance", subject: "romance" },
-  { title: "Histoire", subject: "history" },
-];
 
 function RowSkeleton({ title }: { title: string }) {
   return (
@@ -150,6 +144,11 @@ export default async function DiscoverPage({
               {/* min: une rangée de un ou deux titres n'apporte rien. */}
               <Row title="Populaires en France (ebooks Apple Books)" load={popularFrance} min={3} />
               <Row title="Nouveautés récentes" load={() => recentFrance()} min={3} />
+              {convertedRows(lang).map((row) => (
+                <Suspense key={row.key} fallback={<RowSkeleton title={row.title} />}>
+                  <ConvertedRow row={row} />
+                </Suspense>
+              ))}
               {CURATED_ROWS.map((row) => (
                 <Suspense key={row.title} fallback={<RowSkeleton title={row.title} />}>
                   <CuratedRowView row={row} />

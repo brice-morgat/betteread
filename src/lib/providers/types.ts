@@ -14,6 +14,8 @@ export interface ProviderBook {
   rating?: number; // sur 5
   ratingsCount?: number;
   genres?: string[];
+  /** Code de langue de l'édition (ex. fr), quand le fournisseur le donne. */
+  language?: string;
 }
 
 export interface SearchOpts {

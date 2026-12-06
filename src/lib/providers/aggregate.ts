@@ -3,6 +3,7 @@ import { mergeGenres } from "./genres";
 import { HttpError,ProviderUnavailableError } from "./http";
 import { authorMatches, norm, parseTitle, surname, titleMatches } from "./match";
 import { lookupOpenLibrary, openLibrary, searchFrench } from "./openlibrary";
+import { consumeGoogleBudget } from "./quota";
 import type { BookProvider, MergedBook, ProviderBook, ProviderId } from "./types";
 
 /** Fournisseurs actifs. Hardcover et Goodreads s'ajouteront ici (phases 5 et 6). */
@@ -196,7 +197,9 @@ export async function resolveBook(
     titles.some((t) => titleMatches(title, t));
   let failed = false;
 
-  if (!googleBreaker.open) {
+  // Budget journalier épuisé: comme un fournisseur en panne, on ne conclut pas que le livre n'existe pas.
+  if (!googleBreaker.open && !consumeGoogleBudget()) failed = true;
+  if (!failed && !googleBreaker.open) {
     try {
       const cands = await guarded(googleBreaker, () =>
         googleBooks.search(`intitle:"${wanted}" inauthor:"${authors[0] ?? ""}"`, 8, {
@@ -232,6 +235,20 @@ export async function resolveBook(
   // Open Library a répondu sans trouver: Google, en panne, l'aurait peut-être connu.
   if (failed || googleBreaker.open) throw new ProviderUnavailableError();
   return null;
+}
+
+/**
+ * Recherche Google Books soumise au disjoncteur, à la file et au budget journalier (conversion en français).
+ * Lève ProviderUnavailableError si le disjoncteur est ouvert ou le budget épuisé.
+ */
+export async function googleSearchGuarded(...args: Parameters<typeof googleBooks.search>) {
+  if (googleBreaker.open || !consumeGoogleBudget()) throw new ProviderUnavailableError();
+  try {
+    return await guarded(googleBreaker, () => googleBooks.search(...args));
+  } catch (e) {
+    if (e instanceof HttpError && (e.status === 429 || e.status === 403)) googleBreaker.trip(10 * 60_000);
+    throw e;
+  }
 }
 
 /** Résout un titre de la sélection manuelle (accueil en français). */

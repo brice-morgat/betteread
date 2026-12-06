@@ -1,0 +1,5 @@
+{"kind":"books#volumes","totalItems":3,"items":[
+{"id":"fw-vf","volumeInfo":{"title":"Fourth Wing - Version française","authors":["Rebecca Yarros"],"description":"Violet Sorrengail devait entrer au Quadrant des scribes, mais sa mère, générale, l'envoie chez les cavaliers de dragons.","industryIdentifiers":[{"type":"ISBN_13","identifier":"9782378760010"}],"imageLinks":{"thumbnail":"http://books.google.com/fw-vf.jpg"},"publishedDate":"2024-02-14","language":"fr"}},
+{"id":"fw-t1","volumeInfo":{"title":"Fourth wing Tome 1","authors":["Rebecca Yarros"],"industryIdentifiers":[{"type":"ISBN_13","identifier":"9782378760027"}],"publishedDate":"2024-03-01","language":"fr"}},
+{"id":"fw-t2","volumeInfo":{"title":"Iron Flame Tome 2","authors":["Rebecca Yarros"],"description":"La suite des aventures de Violet à Basgiath, plus dangereuse encore que la première année au Quadrant.","industryIdentifiers":[{"type":"ISBN_13","identifier":"9782378760034"}],"imageLinks":{"thumbnail":"http://books.google.com/fw2.jpg"},"publishedDate":"2024-11-01","language":"fr"}}
+]}
