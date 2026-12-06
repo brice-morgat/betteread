@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { LibraryGrid } from "@/components/LibraryGrid";
 import { LibrarySections } from "@/components/LibrarySections";
 import { ListCard } from "@/components/ListCard";
-import { CreateListForm } from "@/components/ListsManager";
+import { CreateListButton } from "@/components/ListsManager";
 import { ReadingCard } from "@/components/ReadingCard";
 import { ReadingGoalCard } from "@/components/ReadingGoalCard";
 import { SyncGoodreadsButton } from "@/components/SyncGoodreadsButton";
@@ -70,11 +70,14 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
     <div className="space-y-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <h1 className="font-serif text-3xl font-semibold">Mes listes</h1>
-        <SyncGoodreadsButton
-          connected={!!link?.tokenHash}
-          direct={!!link?.encryptedAuth}
-          lastSyncAt={link?.lastSyncAt?.toISOString() ?? null}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <CreateListButton existing={custom.map((list) => list.name)} />
+          <SyncGoodreadsButton
+            connected={!!link?.tokenHash}
+            direct={!!link?.encryptedAuth}
+            lastSyncAt={link?.lastSyncAt?.toISOString() ?? null}
+          />
+        </div>
       </div>
 
       <ReadingGoalCard key={goalYear} progress={goal} year={goalYear} maxYear={maxYear} minYear={GOAL_MIN_YEAR} counts={goalCounts} />
@@ -107,7 +110,7 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
         { id: "lus", label: "Lus", count: byKind("read")?.items.length ?? 0, body: grid("read", "Aucun livre terminé pour le moment.") },
         { id: "thematiques", label: "Listes thématiques", count: custom.length, body: <>
         {custom.length === 0 ? (
-          <p className="text-sm text-muted">Aucune liste pour le moment: créez-en une ci-dessous, par exemple « Médiéval ».</p>
+          <p className="text-sm text-muted">Créez votre première liste avec « Nouvelle liste ».</p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {custom.map((s) => (
@@ -117,8 +120,6 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
             ))}
           </ul>
         )}
-        <h2 className="mb-3 font-serif text-xl font-semibold">Créer une liste</h2>
-        <CreateListForm existing={custom.map((c) => c.name)} />
         </> }
       ]} />
     </div>

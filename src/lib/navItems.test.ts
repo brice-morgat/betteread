@@ -5,10 +5,10 @@ const byId = (id: string) => NAV_ITEMS.find((i) => i.id === id)!;
 
 describe("getNavItems", () => {
   it("n'expose que les items disponibles, dans l'ordre", () => {
-    expect(getNavItems().map((i) => i.id)).toEqual(["discover", "reading", "lists", "settings"]);
+    expect(getNavItems().map((i) => i.id)).toEqual(["discover", "reading", "lists", "stats", "settings"]);
   });
   it("active un item futur sans toucher à la liste", () => {
-    expect(getNavItems({ feed: true }).map((i) => i.id)).toEqual(["discover", "reading", "lists", "feed", "settings"]);
+    expect(getNavItems({ feed: true }).map((i) => i.id)).toEqual(["discover", "reading", "lists", "feed", "stats", "settings"]);
   });
   it("peut désactiver un item", () => {
     expect(getNavItems({ reading: false }).map((i) => i.id)).not.toContain("reading");
@@ -41,19 +41,20 @@ describe("isNavActive", () => {
 describe("splitPhoneTabs", () => {
   it("sans dépassement: tous les items téléphone, aucun repli", () => {
     const r = splitPhoneTabs(getNavItems());
-    expect(r.tabs.map((i) => i.id)).toEqual(["discover", "reading", "lists", "settings"]);
+    expect(r.tabs.map((i) => i.id)).toEqual(["discover", "reading", "lists", "stats", "settings"]);
     expect(r.overflow).toEqual([]);
   });
   it("exclut les items phone:false de la barre", () => {
-    const r = splitPhoneTabs(getNavItems({ feed: true, stats: true }));
-    expect(r.tabs.map((i) => i.id)).toEqual(["discover", "reading", "lists", "feed", "settings"]);
+    const railOnly: NavItem = { ...byId("stats"), id: "rail-only", phone: false };
+    const r = splitPhoneTabs([...getNavItems(), railOnly]);
+    expect(r.tabs.map((i) => i.id)).toEqual(["discover", "reading", "lists", "stats", "settings"]);
     expect(r.overflow).toEqual([]);
   });
   it("au-delà de 5, le dernier onglet devient «Plus» avec les items restants", () => {
     const extra: NavItem = { id: "x", href: "/x", label: "X", icon: "stats", match: {}, phone: true, enabled: true };
-    const r = splitPhoneTabs([...getNavItems({ feed: true, stats: true }), extra]);
+    const r = splitPhoneTabs([...getNavItems({ feed: true }), extra]);
     expect(r.tabs).toHaveLength(4);
-    expect(r.overflow.map((i) => i.id)).toEqual(["settings", "x", "stats"]);
+    expect(r.overflow.map((i) => i.id)).toEqual(["stats", "settings", "x"]);
   });
 });
 

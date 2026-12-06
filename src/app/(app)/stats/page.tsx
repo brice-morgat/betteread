@@ -1,23 +1,60 @@
 ﻿import Link from "next/link";
+import { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
 import { ReadingTimer } from "@/components/ReadingTimer";
 import { db } from "@/lib/db";
+import { currentYear } from "@/lib/goals";
+import { readCountsForYear } from "@/lib/goalsDb";
 import { dailyTotals, dayKey, durationLabel, levelFromXp, periodBounds, shiftDay } from "@/lib/readingTime";
 import { addChallenge, archiveChallenge, toggleGame } from "./actions";
 
 const button = "inline-flex min-h-11 items-center justify-center rounded-full border border-border px-4 text-sm font-medium";
 const panel = "rounded-3xl border border-border bg-surface p-5 sm:p-7";
+
+async function loadReadingStats(userId: string) {
+  // Un serveur démarré avant la génération du client peut encore utiliser l'ancien schéma.
+  if (!db.readingSession || !db.gameProfile || !db.challenge) return null;
+  try {
+    const [rows, profile, challenges] = await Promise.all([
+      db.readingSession.findMany({ where: { userId }, orderBy: { startedAt: "desc" }, include: { book: { select: { title: true } } } }),
+      db.gameProfile.findUnique({ where: { userId } }),
+      db.challenge.findMany({ where: { ownerId: userId, archivedAt: null }, orderBy: { createdAt: "desc" }, take: 30 }),
+    ]);
+    return { rows, profile, challenges };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2021", "P2022"].includes(error.code)) return null;
+    throw error;
+  }
+}
+
 export default async function Stats({ searchParams }: { searchParams: Promise<{periode?:string}> }) {
   const userId = (await auth())!.user.id;
+  const stats = await loadReadingStats(userId);
+  if (!stats) {
+    const year = currentYear();
+    const { counted, undated } = await readCountsForYear(userId, year);
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <h1 className="font-serif text-4xl tracking-tight">Mes progrès</h1>
+        <section className={panel} id="minuteur">
+          <h2 className="font-serif text-2xl">Livres terminés en {year}</h2>
+          <p className="my-3 font-serif text-5xl">{counted}</p>
+          {undated > 0 && <p className="mb-3 text-sm text-muted">Livres lus sans date de fin renseignée · {undated}</p>}
+          <p className="mb-4 text-muted">Le minuteur, les séances et les défis seront disponibles après la mise à jour de la base de données et le redémarrage du serveur.</p>
+          <Link href="/lists#lus" className={button}>Voir mes livres lus</Link>
+        </section>
+      </div>
+    );
+  }
+  const { rows, profile, challenges } = stats;
+  const library = await db.book.findMany({
+    where: { shelfItems: { some: { shelf: { userId } } } },
+    orderBy: { title: "asc" },
+    select: { id: true, title: true },
+  });
   const query = (await searchParams).periode;
   const period = query === "day" || query === "month" ? query : "week";
   const today = dayKey(new Date()), range = periodBounds(today,period);
-  const [rows, library, profile, challenges] = await Promise.all([
-    db.readingSession.findMany({ where: { userId }, orderBy: { startedAt: "desc" }, include: { book: { select: { title: true } } } }),
-    db.book.findMany({ where: { shelfItems: { some: { shelf: { userId } } } }, orderBy: { title: "asc" }, select: { id: true, title: true } }),
-    db.gameProfile.findUnique({ where: { userId } }),
-    db.challenge.findMany({ where: { ownerId: userId, archivedAt: null }, orderBy: { createdAt: "desc" }, take: 30 }),
-  ]);
   const totals = dailyTotals(rows);
   const seconds = (start: string, end: string) => [...totals].reduce((sum,[day,d]) => sum + (day >= start && day <= end ? d.seconds : 0), 0);
   const xp = [...totals.values()].reduce((sum,d) => sum + d.xp,0);

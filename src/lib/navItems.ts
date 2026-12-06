@@ -25,8 +25,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: "lists", href: "/lists", label: "Mes listes", icon: "lists", match: { prefix: ["/lists"] }, phone: true, enabled: true },
   // Lot social: onglet Fil avec pastille de non-lus (badges.feed).
   { id: "feed", href: "/feed", label: "Fil", icon: "feed", match: { prefix: ["/feed"] }, phone: true, enabled: false },
-  // Lot Stats/Défis: rail et barre latérale seulement (sous-vue de Profil sur téléphone).
-  { id: "stats", href: "/stats", label: "Progrès", icon: "stats", match: { prefix: ["/stats", "/ranking"] }, phone: false, enabled: false },
+  { id: "stats", href: "/stats", label: "Progrès", icon: "stats", match: { prefix: ["/stats", "/ranking"] }, phone: true, enabled: true },
   { id: "settings", href: "/settings", label: "Réglages", icon: "profile", match: { prefix: ["/settings", "/profile"] }, phone: true, enabled: true },
 ];
 

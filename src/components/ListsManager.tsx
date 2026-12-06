@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LIST_TEMPLATES } from "@/data/listTemplates";
 import { SORTS, SORT_LABEL, type ListSort } from "@/lib/listSort";
+import { Sheet } from "./Sheet";
 
 const OFFLINE = "Hors connexion: réessayez une fois en ligne.";
 
@@ -25,75 +26,99 @@ export async function postLibrary(body: Record<string, unknown>): Promise<string
 const field =
   "w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-base outline-none focus:border-accent";
 
-export function CreateListForm({ existing = [] }: { existing?: string[] }) {
+export function CreateListButton({ existing }: { existing: string[] }) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
   const taken = new Set(existing.map((n) => n.toLowerCase()));
   const templates = LIST_TEMPLATES.filter((t) => !taken.has(t.name.toLowerCase()));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || busy) return;
+    if (busy) return;
+    if (!name.trim()) return setError("Saisissez un nom pour la liste.");
+    setError(null);
     setBusy(true);
     const err = await postLibrary({ action: "list-create", name: name.trim(), description: description.trim() || undefined });
     setBusy(false);
     if (err) return setError(err);
     setName("");
     setDescription("");
-    setError(null);
+    setOpen(false);
+    setSaved(true);
+    window.location.hash = "thematiques";
     router.refresh();
   }
 
   return (
-    <form onSubmit={submit} className="max-w-xl space-y-3">
-      {templates.length > 0 && (
-        <div>
-          <p className="mb-2 text-sm text-muted">Thèmes de départ</p>
-          <ul className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-            {templates.map((t) => (
-              <li key={t.name} className="shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setName(t.name);
-                    setDescription(t.description);
-                  }}
-                  className="min-h-11 whitespace-nowrap rounded-full border border-border bg-surface px-4 text-sm hover:border-accent"
-                >
-                  {t.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <input
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="Nouvelle liste (ex. Médiéval, Vacances…)"
-        maxLength={60}
-        aria-label="Nom de la nouvelle liste"
-        className={field}
-      />
-      <textarea
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        placeholder="Description (facultative)"
-        maxLength={500}
-        rows={2}
-        aria-label="Description de la nouvelle liste"
-        className={field}
-      />
-      <div className="flex items-center gap-3">
-        <button disabled={busy} className="min-h-11 rounded-lg bg-accent px-5 py-2 text-sm font-medium text-accent-foreground disabled:opacity-60">
-          Créer la liste
-        </button>
-        {error && <span role="alert" className="text-sm text-danger">{error}</span>}
-      </div>
-    </form>
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => {
+          setError(null);
+          setSaved(false);
+          setOpen(true);
+        }}
+        className="min-h-11 rounded-lg bg-accent px-5 py-2 text-sm font-medium text-accent-foreground"
+      >
+        Nouvelle liste
+      </button>
+      <p role="status" className={saved ? "text-sm text-muted" : "sr-only"}>{saved && "Liste enregistrée."}</p>
+      <Sheet open={open} onClose={() => { if (!busy) setOpen(false); }} title="Nouvelle liste">
+        <form onSubmit={submit} className="max-w-xl space-y-3">
+          {templates.length > 0 && (
+            <div>
+              <p className="mb-2 text-sm text-muted">Thèmes de départ</p>
+              <ul className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+                {templates.map((t) => (
+                  <li key={t.name} className="shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setName(t.name);
+                        setDescription(t.description);
+                      }}
+                      className="min-h-11 whitespace-nowrap rounded-full border border-border bg-surface px-4 text-sm hover:border-accent"
+                    >
+                      {t.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Nouvelle liste (ex. Médiéval, Vacances…)"
+            maxLength={60}
+            required
+            aria-label="Nom de la nouvelle liste"
+            className={field}
+          />
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Description (facultative)"
+            maxLength={500}
+            rows={2}
+            aria-label="Description de la nouvelle liste"
+            className={field}
+          />
+          <div className="flex items-center gap-3">
+            <button type="submit" disabled={busy} className="min-h-11 rounded-lg bg-accent px-5 py-2 text-sm font-medium text-accent-foreground disabled:opacity-60">
+              {busy ? "Création…" : "Créer la liste"}
+            </button>
+            {error && <span role="alert" className="text-sm text-danger">{error}</span>}
+          </div>
+        </form>
+      </Sheet>
+    </>
   );
 }
 
