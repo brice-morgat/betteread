@@ -1,3 +1,4 @@
+import { genresFromCategories } from "./genres";
 import { getJson, HttpError, toIsbn13, yearOf } from "./http";
 import type { BookProvider, ProviderBook } from "./types";
 
@@ -21,6 +22,7 @@ interface GBVolume {
     publishedDate?: string;
     averageRating?: number;
     ratingsCount?: number;
+    categories?: string[];
   };
 }
 
@@ -53,6 +55,7 @@ function fromVolume(v: GBVolume): ProviderBook | null {
     publishedYear: yearOf(i.publishedDate),
     rating: i.averageRating,
     ratingsCount: i.ratingsCount,
+    genres: genresFromCategories(i.categories),
   };
 }
 

@@ -116,7 +116,7 @@ function Account({ id, confirmed }: { id: string | null; confirmed: boolean }) {
       {id && confirmed ? (
         <p className="text-muted">
           Seules les étagères du compte <ProfileLink id={id} /> sont importées.{" "}
-          <button onClick={() => save("")} disabled={busy} className="underline hover:text-red-600">
+          <button onClick={() => save("")} disabled={busy} className="underline hover:text-danger">
             Ce n&apos;est pas mon compte
           </button>
         </p>
@@ -154,7 +154,7 @@ function Account({ id, confirmed }: { id: string | null; confirmed: boolean }) {
         </>
       )}
       {error && (
-        <p role="alert" className="text-red-600">
+        <p role="alert" className="text-danger">
           {error}
         </p>
       )}
@@ -228,7 +228,7 @@ export function GoodreadsConnect({
           {status === "disconnected" ? "Générer un jeton" : "Générer un nouveau jeton"}
         </button>
         {status !== "disconnected" && (
-          <button onClick={revoke} className="rounded-lg border border-border px-4 py-2 text-sm hover:text-red-600">
+          <button onClick={revoke} className="rounded-lg border border-border px-4 py-2 text-sm hover:text-danger">
             Déconnecter
           </button>
         )}
@@ -286,7 +286,7 @@ export function GoodreadsConnect({
       )}
 
       {error && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}

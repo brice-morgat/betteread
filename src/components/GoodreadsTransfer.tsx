@@ -123,7 +123,7 @@ export function GoodreadsTransfer() {
             </ul>
             {summary.errors.length > 0 && (
               <details className="mt-2">
-                <summary className="cursor-pointer text-red-600">{summary.errors.length} livre(s) en erreur</summary>
+                <summary className="cursor-pointer text-danger">{summary.errors.length} livre(s) en erreur</summary>
                 <ul className="mt-1 list-disc pl-5">
                   {summary.errors.map((e, i) => (
                     <li key={i}>{e.title}: {e.message}</li>
@@ -135,7 +135,7 @@ export function GoodreadsTransfer() {
         )}
 
         {error && (
-          <p role="alert" className="mt-3 text-sm text-red-600">
+          <p role="alert" className="mt-3 text-sm text-danger">
             {error}
           </p>
         )}

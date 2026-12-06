@@ -3,10 +3,17 @@ import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { BookActions } from "@/components/BookActions";
 import { BookCover } from "@/components/BookCover";
-import { Ratings } from "@/components/Ratings";
+import { GenreTags } from "@/components/GenreTags";
+import { Ratings }from "@/components/Ratings";
+import { CollapsibleSection } from "@/components/CollapsibleSection";
+import { ExpandableText } from "@/components/ExpandableText";
+import { ChapterList } from "@/components/ChapterList";
+import { ChapterRecap } from "@/components/ChapterRecap";
 import { NotesPanel } from "@/components/NotesPanel";
 import { ReviewEditor } from "@/components/ReviewEditor";
 import { customLists, getStateForMerged } from "@/lib/library";
+import { buildRecap } from "@/lib/chapterRecap";
+import { EMPTY_CHAPTERS, getChapterState } from "@/lib/chapters";
 import { getReview, listNotes } from "@/lib/notes";
 import { loadBook } from "@/lib/bookFallback";
 import { goodreadsReviewUrl } from "@/lib/goodreadsLinks";
@@ -34,9 +41,17 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
   const session = await auth();
   const userId = session!.user.id;
   const [library, lists] = await Promise.all([getStateForMerged(userId, book), customLists(userId)]);
-  const [notes, review] = library.bookId
-    ? await Promise.all([listNotes(userId, library.bookId), getReview(userId, library.bookId)])
-    : [[], null];
+  const [notes, review, chapters] = library.bookId
+    ? await Promise.all([
+        listNotes(userId, library.bookId),
+        getReview(userId, library.bookId),
+        getChapterState(userId, library.bookId),
+      ])
+    : [[], null, EMPTY_CHAPTERS];
+  // Chapitres: dès qu'on lit (ou a lu) le livre, ou si le nombre est déjà défini.
+  const showChapters = !!library.bookId && (library.status === "reading" || library.status === "read" || chapters.total !== null);
+  // Récap: livre terminé et au moins une note rattachée à un chapitre; sinon la section n'existe pas.
+  const recap = library.status === "read" ? buildRecap(notes, chapters.total, chapters.titles) : null;
   const goodreadsUrl = await goodreadsReviewUrl(library.bookId, book);
 
   return (
@@ -54,25 +69,46 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
               .filter(Boolean)
               .join(" · ")}
           </p>
+          <GenreTags genres={book.genres} />
           <div className="mt-4">
             <Ratings ratings={book.ratings} />
           </div>
           <div className="mt-6">
             <BookActions bookRef={book.id} initial={library} initialLists={lists} />
           </div>
-          <h2 className="mt-8 font-serif text-xl font-semibold">Résumé</h2>
-          <p className="mt-2 max-w-prose whitespace-pre-line leading-relaxed">
-            {book.description ?? "Aucun résumé disponible."}
-          </p>
+          <CollapsibleSection id="resume" title="Résumé" className="mt-8 max-w-prose scroll-mt-6">
+            <ExpandableText text={book.description ?? "Aucun résumé disponible."} />
+          </CollapsibleSection>
 
-          <section id="notes" className="mt-10 max-w-prose scroll-mt-6">
-            <h2 className="mb-3 font-serif text-xl font-semibold">Mes notes de lecture</h2>
-            <NotesPanel bookRef={book.id} initialNotes={notes} currentPage={library.progress?.currentPage} />
-          </section>
+          {showChapters && (
+            <CollapsibleSection id="chapitres" title="Tous les chapitres">
+              <ChapterList
+                bookRef={book.id}
+                initial={chapters}
+                notes={notes}
+                status={library.status}
+                currentPage={library.progress?.currentPage}
+              />
+            </CollapsibleSection>
+          )}
+
+          <CollapsibleSection id="notes" title="Mes notes de lecture">
+            <NotesPanel
+              bookRef={book.id}
+              initialNotes={notes}
+              currentPage={library.progress?.currentPage}
+              chapterTotal={chapters.total}
+            />
+          </CollapsibleSection>
+
+          {recap && !recap.isEmpty && (
+            <CollapsibleSection id="recap" title="Récap de mes chapitres">
+              <ChapterRecap recap={recap} title={book.title} total={chapters.total} />
+            </CollapsibleSection>
+          )}
 
           {(library.status === "read" || review) && (
-            <section id="review" className="mt-10 max-w-prose scroll-mt-6">
-              <h2 className="mb-1 font-serif text-xl font-semibold">Mon avis</h2>
+            <CollapsibleSection id="review" title="Mon avis">
               {!review && (
                 <p className="mb-3 text-sm text-muted">
                   Vous avez terminé ce livre: donnez votre note et rédigez votre avis. Vos notes de lecture peuvent
@@ -80,7 +116,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
                 </p>
               )}
               <ReviewEditor bookRef={book.id} initial={review} notes={notes} goodreadsUrl={goodreadsUrl} />
-            </section>
+            </CollapsibleSection>
           )}
         </div>
       </div>

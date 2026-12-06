@@ -7,6 +7,7 @@ export const toNoteDTO = (n: ReadingNote): NoteDTO => ({
   content: n.content,
   page: n.page,
   isQuote: n.isQuote,
+  chapter: n.chapter,
   createdAt: n.createdAt.toISOString(),
 });
 
@@ -28,7 +29,7 @@ export async function listNotes(userId: string, bookId: string): Promise<NoteDTO
 export async function createNote(
   userId: string,
   bookId: string,
-  data: { content: string; page?: number | null; isQuote: boolean; clientId?: string },
+  data: { content: string; page?: number | null; isQuote: boolean; chapter?: number | null; clientId?: string },
   client: DbClient = db,
 ) {
   if (data.clientId) {
@@ -39,7 +40,15 @@ export async function createNote(
     }
   }
   return client.readingNote.create({
-    data: { userId, bookId, content: data.content, page: data.page ?? null, isQuote: data.isQuote, clientId: data.clientId },
+    data: {
+      userId,
+      bookId,
+      content: data.content,
+      page: data.page ?? null,
+      isQuote: data.isQuote,
+      chapter: data.chapter ?? null,
+      clientId: data.clientId,
+    },
   });
 }
 
@@ -47,7 +56,7 @@ export async function createNote(
 export async function updateNote(
   userId: string,
   id: string,
-  patch: { content?: string; page?: number | null; isQuote?: boolean },
+  patch: { content?: string; page?: number | null; isQuote?: boolean; chapter?: number | null },
 ): Promise<string | null> {
   const note = await db.readingNote.findFirst({ where: { id, userId } });
   if (!note) return null;

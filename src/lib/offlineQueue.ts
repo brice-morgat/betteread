@@ -1,12 +1,12 @@
 /**
- * File d'attente des écritures faites hors ligne (notes, avis).
+ * File d'attente des écritures faites hors ligne (notes, avis, chapitres lus).
  * - `flushQueue` est pure (store + envoi injectés): testable sans navigateur.
  * - `idbStore` est l'implémentation IndexedDB, côté navigateur uniquement.
  */
 export interface QueueItem {
-  /** Note: son clientId. Avis: `review:<ref>` (un seul brouillon d'avis par livre, le dernier gagne). */
+  /** Note: son clientId. Avis: `review:<userId>:<ref>`. Chapitre: `chapter:<userId>:<ref>:<n>` (un seul par chapitre, le dernier état gagne). */
   id: string;
-  kind: "note" | "review";
+  kind: "note" | "review" | "chapter";
   /** Compte qui a écrit (absent sur les éléments créés avant ce champ). */
   userId?: string;
   ref: string;

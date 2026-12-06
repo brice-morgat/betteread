@@ -154,6 +154,20 @@ export class GoodreadsClient {
     return this.csrf;
   }
 
+  /** Un script du site (JavaScript), ou null s'il n'est pas servi tel quel. */
+  async asset(path: string): Promise<string | null> {
+    const res = await this.send(new URL(path, GOODREADS), { method: "GET" }, { Accept: "*/*", Referer: `${GOODREADS}/` });
+    return res.status === 200 ? await this.text(res) : null;
+  }
+
+  /** Server Action Next.js (corps texte, en-têtes fournis). Aucune redirection suivie. */
+  async action(path: string, headers: Record<string, string>, body: string): Promise<{ status: number; body: string }> {
+    const res = await this.send(new URL(path, GOODREADS), { method: "POST", body }, headers);
+    const location = res.headers.get("location");
+    if (res.status === 401 || (location && SIGN_IN.test(location))) throw expired();
+    return { status: res.status, body: await this.text(res) };
+  }
+
   /** Envoie un formulaire (appel AJAX du site). Ne suit aucune redirection: une écriture n'est jamais rejouée. */
   async post(path: string, form: Record<string, string> = {}, referer = "/"): Promise<{ status: number; body: string }> {
     const token = await this.csrfToken();

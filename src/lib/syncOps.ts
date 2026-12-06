@@ -105,7 +105,7 @@ const writeAllowed = async (userId: string) => {
 };
 
 /** Le dernier changement l'emporte: une opération en attente ou refusée du même type est remplacée. */
-const dropOps = (userId: string, bookId: string, kind: "shelve" | "rate" | "progress") =>
+const dropOps = (userId: string, bookId: string, kind: "shelve" | "rate" | "progress" | "review") =>
   db.syncOp.deleteMany({ where: { userId, bookId, kind, status: { in: ["pending", "failed"] } } });
 
 /** Met une nouvelle note en file. Une note effacée ici n'est pas répercutée, mais annule l'envoi en attente. */
@@ -125,6 +125,16 @@ export async function enqueueShelve(userId: string, bookId: string, status: Stat
   await db.syncOp.create({
     data: { userId, bookId, kind: "shelve", payload: JSON.stringify({ shelfName: SHELF_NAME[status] }) },
   });
+  return true;
+}
+
+/** Le texte de l'avis ne s'envoie que par le serveur (session enregistrée); un texte vide n'efface jamais l'avis Goodreads. */
+export async function enqueueReview(userId: string, bookId: string, text: string): Promise<boolean> {
+  await dropOps(userId, bookId, "review");
+  if (!text.trim() || !(await writeAllowed(userId))) return false;
+  const link = await db.syncLink.findUnique({ where: { userId_provider: { userId, provider: "goodreads" } } });
+  if (!link?.encryptedAuth) return false;
+  await db.syncOp.create({ data: { userId, bookId, kind: "review", payload: JSON.stringify({ text }) } });
   return true;
 }
 

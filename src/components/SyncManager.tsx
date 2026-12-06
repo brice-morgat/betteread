@@ -103,11 +103,15 @@ export function SyncManager({ userId }: { userId: string }) {
               {stuck.map((i) => (
                 <li key={i.id} className="rounded-md border border-background/30 p-2">
                   <p className="opacity-70">
-                    {i.kind === "note" ? "Note" : "Avis"}
+                    {i.kind === "note" ? "Note" : i.kind === "chapter" ? "Chapitre" : "Avis"}
                     {typeof i.payload.rating === "number" && ` (${i.payload.rating}/5)`} ·{" "}
                     {i.failure === "refused" ? "refusé par le serveur" : "nouvel essai plus tard"}
                   </p>
-                  <p className="whitespace-pre-line">{String(i.payload.content ?? "")}</p>
+                  <p className="whitespace-pre-line">
+                    {i.kind === "chapter"
+                      ? `Chapitre ${String(i.payload.chapter)} ${i.payload.read ? "marqué comme lu" : "remis en non lu"}`
+                      : String(i.payload.content ?? "")}
+                  </p>
                   <div className="mt-1 flex gap-4">
                     <a href={`/book/${encodeURIComponent(i.ref)}`} className="underline">
                       Voir le livre

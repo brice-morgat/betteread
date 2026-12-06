@@ -14,6 +14,8 @@ export interface SyncOpView {
   rating?: number;
   /** Renseigné pour l'envoi d'une progression. */
   percent?: number;
+  /** Envoi du texte de l'avis. */
+  review?: boolean;
   status: "pending" | "failed";
   error: string | null;
 }
@@ -49,6 +51,7 @@ export async function syncState(userId: string): Promise<SyncStateData> {
       shelfName: parseJson<{ shelfName?: string }>(op.payload)?.shelfName ?? "",
       rating: parseJson<{ rating?: number }>(op.payload)?.rating,
       percent: parseJson<{ percent?: number }>(op.payload)?.percent,
+      review: op.kind === "review",
       status: op.status === "failed" ? "failed" : "pending",
       error: op.error,
     })),
@@ -70,9 +73,11 @@ export async function retryOp(userId: string, opId: string): Promise<string | nu
   if (!link?.tokenHash || !link.writeEnabled) return "Activez d'abord l'envoi vers Goodreads.";
 
   // Ne jamais renvoyer une valeur dépassée.
-  const payload = parseJson<{ shelfName?: string; rating?: number; percent?: number }>(op.payload);
+  const payload = parseJson<{ shelfName?: string; rating?: number; percent?: number; text?: string }>(op.payload);
   let current: boolean;
-  if (op.kind === "progress") {
+  if (op.kind === "review") {
+    current = ((await getReview(userId, op.bookId))?.content ?? "").trim() === (payload?.text ?? "").trim();
+  } else if (op.kind === "progress") {
     current = (await getState(userId, op.bookId)).progress?.percent === payload?.percent;
   } else if (op.kind === "rate") {
     current = (await getReview(userId, op.bookId))?.rating === payload?.rating;
@@ -83,7 +88,7 @@ export async function retryOp(userId: string, opId: string): Promise<string | nu
   const newer = await db.syncOp.count({ where: { userId, bookId: op.bookId, kind: op.kind, status: "pending" } });
   if (newer || !current) {
     await db.syncOp.deleteMany({ where: { id: op.id, userId } });
-    return `${op.kind === "rate" ? "La note" : op.kind === "progress" ? "La progression" : "Le statut"} de ce livre a changé depuis: l'ancienne opération a été retirée.`;
+    return `${op.kind === "rate" ? "La note" : op.kind === "progress" ? "La progression" : op.kind === "review" ? "L'avis" : "Le statut"} de ce livre a changé depuis: l'ancienne opération a été retirée.`;
   }
   await db.syncOp.update({ where: { id: op.id }, data: { status: "pending", error: null } });
   return null;

@@ -35,7 +35,7 @@ export function GoodreadsDirect({
         {savedAt ? (
           <>Session enregistrée le {new Date(savedAt).toLocaleString("fr-FR")}.</>
         ) : expired ? (
-          <span className="text-red-600">Goodreads a refusé la session: renvoyez-la avec l&apos;extension.</span>
+          <span className="text-danger">Goodreads a refusé la session: renvoyez-la avec l&apos;extension.</span>
         ) : (
           <span className="text-muted">Aucune session enregistrée.</span>
         )}
@@ -75,7 +75,7 @@ export function GoodreadsDirect({
             </button>
             <button
               disabled={busy}
-              className="underline hover:text-red-600"
+              className="underline hover:text-danger"
               onClick={() => startTransition(() => disconnectGoodreadsSession())}
             >
               Oublier la session

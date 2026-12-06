@@ -97,3 +97,63 @@ describe("même livre par deux chemins", () => {
     expect(await dup.mergeDuplicates(t.userId)).toBe(0);
   });
 });
+
+describe("fusion: chapitres", () => {
+  it("reprend les chapitres lus de drop sans doublon, garde le nombre de chapitres de keep et les notes avec leur chapitre", async () => {
+    const t = await setup();
+    const keep = await t.book(`Chapitres ${t.id}`, { isbn13: `97822222${t.id.padStart(5, "0")}` });
+    const drop = await t.book(`Chapitres ${t.id}`);
+    await db.bookChapters.create({ data: { userId: t.userId, bookId: keep.id, total: 12 } });
+    await db.bookChapters.create({ data: { userId: t.userId, bookId: drop.id, total: 30 } });
+    for (const chapter of [1, 2]) await db.chapterRead.create({ data: { userId: t.userId, bookId: keep.id, chapter } });
+    for (const chapter of [2, 3]) await db.chapterRead.create({ data: { userId: t.userId, bookId: drop.id, chapter } });
+    await db.readingNote.create({ data: { userId: t.userId, bookId: drop.id, content: "ch5", chapter: 5 } });
+
+    await db.$transaction((tx) => dup.mergeBookInto(keep.id, drop.id, tx));
+
+    const read = await db.chapterRead.findMany({ where: { userId: t.userId, bookId: keep.id }, orderBy: { chapter: "asc" } });
+    expect(read.map((r) => r.chapter)).toEqual([1, 2, 3]);
+    expect((await db.bookChapters.findMany({ where: { userId: t.userId } })).map((b) => b.total)).toEqual([12]);
+    expect((await db.readingNote.findFirstOrThrow({ where: { bookId: keep.id } })).chapter).toBe(5);
+  });
+
+  it("reprend le nombre de chapitres de drop quand keep n'en a pas", async () => {
+    const t = await setup();
+    const keep = await t.book(`Chapitres B ${t.id}`, { isbn13: `97833333${t.id.padStart(5, "0")}` });
+    const drop = await t.book(`Chapitres B ${t.id}`);
+    await db.bookChapters.create({ data: { userId: t.userId, bookId: drop.id, total: 8 } });
+    await db.$transaction((tx) => dup.mergeBookInto(keep.id, drop.id, tx));
+    expect((await db.bookChapters.findUniqueOrThrow({ where: { userId_bookId: { userId: t.userId, bookId: keep.id } } })).total).toBe(8);
+  });
+
+  it("les titres suivent la ligne de chapitres reprise", async () => {
+    const t = await setup();
+    const keep = await t.book(`Titres ${t.id}`, { isbn13: `97855555${t.id.padStart(5, "0")}` });
+    const drop = await t.book(`Titres ${t.id}`);
+    await db.bookChapters.create({ data: { userId: t.userId, bookId: drop.id, total: 3, titles: '["Prologue","B"]' } });
+    await db.$transaction((tx) => dup.mergeBookInto(keep.id, drop.id, tx));
+    const row = await db.bookChapters.findUniqueOrThrow({ where: { userId_bookId: { userId: t.userId, bookId: keep.id } } });
+    expect(row.titles).toBe('["Prologue","B"]');
+  });
+
+  it("si keep a déjà ses chapitres, ses titres sont gardés", async () => {
+    const t = await setup();
+    const keep = await t.book(`Titres B ${t.id}`, { isbn13: `97866666${t.id.padStart(5, "0")}` });
+    const drop = await t.book(`Titres B ${t.id}`);
+    await db.bookChapters.create({ data: { userId: t.userId, bookId: keep.id, total: 3, titles: '["Garde"]' } });
+    await db.bookChapters.create({ data: { userId: t.userId, bookId: drop.id, total: 9, titles: '["Perdu"]' } });
+    await db.$transaction((tx) => dup.mergeBookInto(keep.id, drop.id, tx));
+    const rows = await db.bookChapters.findMany({ where: { userId: t.userId } });
+    expect(rows.map((r) => r.titles)).toEqual(['["Garde"]']);
+  });
+
+  it("mergeDuplicates retient aussi les livres qui n'ont que des chapitres", async () => {
+    const t = await setup();
+    const a = await t.book(`Seuls chapitres ${t.id}`, { isbn13: `97844444${t.id.padStart(5, "0")}` });
+    const b = await t.book(`Seuls chapitres ${t.id}`);
+    await db.chapterRead.create({ data: { userId: t.userId, bookId: a.id, chapter: 1 } });
+    await db.bookChapters.create({ data: { userId: t.userId, bookId: b.id, total: 9 } });
+    expect(await dup.mergeDuplicates(t.userId)).toBe(1);
+    expect(await db.bookChapters.count({ where: { bookId: a.id } })).toBe(1);
+  });
+});

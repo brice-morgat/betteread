@@ -1,0 +1,56 @@
+"use client";
+
+import { useEffect, useId, useState, type ReactNode } from "react";
+
+/**
+ * Section de la fiche dont on peut masquer le contenu (utile pour ne rien voir qui gâche la lecture).
+ * Un lien vers l'ancre de la section (#notes, #recap…) la rouvre.
+ */
+export function CollapsibleSection({
+  id,
+  title,
+  children,
+  defaultOpen = true,
+  className = "mt-10 max-w-prose scroll-mt-6",
+}: {
+  id?: string;
+  title: string;
+  children: ReactNode;
+  defaultOpen?: boolean;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const bodyId = useId();
+
+  useEffect(() => {
+    if (!id) return;
+    const reveal = () => {
+      if (window.location.hash === `#${id}`) setOpen(true);
+    };
+    reveal();
+    window.addEventListener("hashchange", reveal);
+    return () => window.removeEventListener("hashchange", reveal);
+  }, [id]);
+
+  return (
+    <section id={id} className={className}>
+      <h2 className="font-serif text-xl font-semibold">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => setOpen((v) => !v)}
+          className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <span>{title}</span>
+          <span aria-hidden className="text-sm font-normal text-muted">
+            {open ? "Masquer ▴" : "Afficher ▾"}
+          </span>
+        </button>
+      </h2>
+      <div id={bodyId} hidden={!open} className="mt-1">
+        {children}
+      </div>
+    </section>
+  );
+}

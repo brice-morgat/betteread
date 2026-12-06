@@ -9,13 +9,13 @@ import {
   ensureBook,
   getState,
   removeFromList,
-  setProgress,
   setStatus,
 } from "@/lib/library";
 import { serverSync } from "@/lib/goodreadsServerSync";
 import { hasSession } from "@/lib/goodreadsSession";
 import { ProviderUnavailableError } from "@/lib/providers/http";
-import { enqueueProgress, enqueueShelve, syncPageFor } from "@/lib/syncOps";
+import { applyProgress } from "@/lib/progressSync";
+import { enqueueShelve, syncPageFor } from "@/lib/syncOps";
 
 const ref = z.string().min(3).max(120);
 const schema = z.discriminatedUnion("action", [
@@ -65,9 +65,9 @@ export async function POST(req: Request) {
         await queueShelve(a.status);
         break;
       case "progress": {
-        await queueShelve(await setProgress(userId, bookId!, { currentPage: a.currentPage, percent: a.percent }));
-        const { progress } = await getState(userId, bookId!);
-        if (progress && (await enqueueProgress(userId, bookId!, progress.percent))) pushByServer = true;
+        const pushed = await applyProgress(userId, bookId!, { currentPage: a.currentPage, percent: a.percent });
+        if (pushed.pushByServer) pushByServer = true;
+        if (pushed.sync) sync = pushed.sync;
         break;
       }
       case "list-add":

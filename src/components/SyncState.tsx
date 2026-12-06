@@ -13,11 +13,13 @@ const FIELD_LABEL: Record<ConflictKey, string> = {
   dateStarted: "Date de début",
   dateRead: "Date de fin",
   lists: "Listes",
+  review: "Avis",
 };
 
 function show(field: ConflictKey, value: ConflictView["local"]): string {
   if (value === null) return field === "status" ? "non classé" : field === "lists" ? "retiré" : "vide";
   if (field === "lists") return String(value);
+  if (field === "review") return value ? `«${String(value).slice(0, 60)}${String(value).length > 60 ? "…" : ""}»` : "vide";
   if (field === "status") return STATUS_LABEL[value] ?? String(value);
   if (field === "rating") return `${value.toLocaleString("fr-FR")}/5`;
   return new Date(value).toLocaleDateString("fr-FR", { timeZone: "UTC" });
@@ -58,13 +60,15 @@ export function SyncState({
                 <span className="text-muted">
                   {" "}
                   →{" "}
-                  {op.percent
+                  {op.review
+                    ? "avis"
+                    : op.percent
                     ? `progression ${op.percent} %`
                     : op.rating
                       ? `note ${op.rating.toLocaleString("fr-FR")}/5`
                       : (SHELF_LABEL[op.shelfName] ?? op.shelfName)}
                 </span>
-                {op.error && <span className="block text-red-600">{op.error}</span>}
+                {op.error && <span className="block text-danger">{op.error}</span>}
               </span>
               {op.status === "failed" && writeEnabled && (
                 <button disabled={busy} onClick={() => run(() => retrySyncOp(op.id))} className={button}>
@@ -84,7 +88,7 @@ export function SyncState({
     <div className="space-y-4 rounded-xl border border-border bg-surface p-4 text-sm">
       {!ops.length && !conflicts.length && <p className="text-muted">Rien en attente, aucun échec ni conflit.</p>}
       {ops.some((o) => o.status === "pending") && (!direct || !writeEnabled) && (
-        <p role="status" className="text-red-600">
+        <p role="status" className="text-danger">
           {!direct
             ? "Rien ne partira tout seul: BetterRead n'a pas reçu votre session Goodreads (voir «Connexion directe» ci-dessus)."
             : "Cochez «Envoyer mes changements vers Goodreads» pour que ces envois partent."}
@@ -123,7 +127,7 @@ export function SyncState({
         </div>
       )}
       {error && (
-        <p role="alert" className="text-red-600">
+        <p role="alert" className="text-danger">
           {error}
         </p>
       )}

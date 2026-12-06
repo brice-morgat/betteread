@@ -14,6 +14,7 @@ const config: Config = {
         border: c("border"),
         accent: c("accent"),
         "accent-foreground": c("accent-foreground"),
+        danger: c("danger"),
       },
       fontFamily: {
         sans: ['ui-sans-serif', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', 'sans-serif'],

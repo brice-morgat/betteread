@@ -55,6 +55,17 @@ export async function mergeBookInto(keepId: string, dropId: string, client: DbCl
     const has = await client.readingProgress.findUnique({ where: { userId_bookId: { userId: row.userId, bookId: keepId } } });
     if (!has) await client.readingProgress.update({ where: { id: row.id }, data: { bookId: keepId } });
   }
+  for (const row of await client.bookChapters.findMany({ where: { bookId: dropId } })) {
+    const has = await client.bookChapters.findUnique({ where: { userId_bookId: { userId: row.userId, bookId: keepId } } });
+    if (!has) await client.bookChapters.update({ where: { id: row.id }, data: { bookId: keepId } });
+  }
+  // Un chapitre lu des deux côtés n'est pas dupliqué (clé unique): celui de `drop` part avec la cascade.
+  for (const row of await client.chapterRead.findMany({ where: { bookId: dropId } })) {
+    const has = await client.chapterRead.findUnique({
+      where: { userId_bookId_chapter: { userId: row.userId, bookId: keepId, chapter: row.chapter } },
+    });
+    if (!has) await client.chapterRead.update({ where: { id: row.id }, data: { bookId: keepId } });
+  }
   for (const row of await client.review.findMany({ where: { bookId: dropId } })) {
     const has = await client.review.findUnique({ where: { userId_bookId: { userId: row.userId, bookId: keepId } } });
     if (!has) await client.review.update({ where: { id: row.id }, data: { bookId: keepId } });
@@ -96,6 +107,8 @@ export async function mergeDuplicates(userId: string): Promise<number> {
         { reviews: { some: { userId } } },
         { notes: { some: { userId } } },
         { grSnapshots: { some: { userId } } },
+        { chaptersRead: { some: { userId } } },
+        { chapterPlans: { some: { userId } } },
       ],
     },
     include: { externalRefs: true },

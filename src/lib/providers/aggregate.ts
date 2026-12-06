@@ -1,5 +1,6 @@
 import { googleBooks } from "./googlebooks";
-import { HttpError, ProviderUnavailableError } from "./http";
+import { mergeGenres } from "./genres";
+import { HttpError,ProviderUnavailableError } from "./http";
 import { authorMatches, norm, parseTitle, surname, titleMatches } from "./match";
 import { lookupOpenLibrary, openLibrary, searchFrench } from "./openlibrary";
 import type { BookProvider, MergedBook, ProviderBook, ProviderId } from "./types";
@@ -33,6 +34,7 @@ function build(group: ProviderBook[]): MergedBook {
   for (const b of group) sources[b.provider] ??= b;
   const isbn13 = pick(sources, TEXT_PRIORITY, (b) => b.isbn13);
   const first = group[0];
+  const genres = mergeGenres(TEXT_PRIORITY.map((p) => sources[p]?.genres));
   const ratings: MergedBook["ratings"] = {};
   for (const [p, b] of Object.entries(sources) as [ProviderId, ProviderBook][]) {
     if (b.rating) ratings[p] = { rating: b.rating, count: b.ratingsCount };
@@ -46,6 +48,7 @@ function build(group: ProviderBook[]): MergedBook {
     description: pick(sources, TEXT_PRIORITY, (b) => b.description),
     pageCount: pick(sources, TEXT_PRIORITY, (b) => b.pageCount),
     publishedYear: pick(sources, TEXT_PRIORITY, (b) => b.publishedYear),
+    genres: genres.length ? genres : undefined,
     ratings,
     sources,
   };

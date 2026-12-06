@@ -7,7 +7,7 @@ import { ProviderUnavailableError } from "@/lib/providers/http";
 import { isOtherUser } from "@/lib/requestUser";
 import { getReview, saveReview } from "@/lib/notes";
 import { reviewInput } from "@/lib/schemas";
-import { enqueueRating, syncPageFor } from "@/lib/syncOps";
+import { enqueueRating, enqueueReview, syncPageFor } from "@/lib/syncOps";
 
 export async function PUT(req: Request) {
   const session = await auth();
@@ -26,15 +26,18 @@ export async function PUT(req: Request) {
     throw e;
   }
   if (!book) return NextResponse.json({ error: "Livre introuvable" }, { status: 404 });
-  const before = (await getReview(session.user.id, book.id))?.rating ?? null;
+  const previous = await getReview(session.user.id, book.id);
+  const before = previous?.rating ?? null;
   const review = await saveReview(session.user.id, book.id, {
     rating: parsed.data.rating,
     content: parsed.data.content,
   });
   // Seul un changement de note part vers Goodreads (le texte de l'avis n'est pas envoyé).
   const queued = parsed.data.rating !== before && (await enqueueRating(session.user.id, book.id, parsed.data.rating));
-  const server = queued && (await hasSession(session.user.id));
   const userId = session.user.id;
+  const textChanged = parsed.data.content.trim() !== (previous?.content ?? "").trim();
+  const queuedText = textChanged && (await enqueueReview(userId, book.id, parsed.data.content));
+  const server = (queued || queuedText) && (await hasSession(userId));
   if (server) after(() => serverSync(userId, "push"));
   const sync = queued && !server ? { queued, url: await syncPageFor(book.id) } : null;
   return NextResponse.json({ review, sync });

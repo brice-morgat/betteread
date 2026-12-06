@@ -82,7 +82,7 @@ export function AuthForm({
           {!isLogin && registration === "invite" && (
             <input name="invite" required placeholder="Code d'invitation" className={input} autoComplete="off" />
           )}
-          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           <button
             disabled={loading}
             className="w-full rounded-lg bg-accent px-3 py-2.5 font-medium text-accent-foreground disabled:opacity-60"

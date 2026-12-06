@@ -11,7 +11,20 @@ import {
   type QueueItem,
   type SendResult,
 } from "./offlineQueue";
-import { noteInput, reviewInput, type NoteDTO, type NoteInput, type ReviewDTO, type ReviewInput } from "./schemas";
+import type { ChapterStateDTO } from "./chaptersCore";
+import type { LibraryState } from "./library";
+import {
+  chapterReadInput,
+  chaptersTitlesInput,
+  chaptersTotalInput,
+  noteInput,
+  reviewInput,
+  type ChapterReadInput,
+  type NoteDTO,
+  type NoteInput,
+  type ReviewDTO,
+  type ReviewInput,
+} from "./schemas";
 
 export const QUEUE_EVENT = "br:queue";
 export const SYNCED_EVENT = "br:synced";
@@ -24,19 +37,20 @@ export const currentUser = () => userId;
 const store = () => forUser(idbStore, userId);
 const headers = (owner: string) => ({ "Content-Type": "application/json", [USER_HEADER]: owner });
 
+/** Route et méthode de chaque sorte d'écriture en file. */
+const ENDPOINT: Record<QueueItem["kind"], { url: string; method: string }> = {
+  note: { url: "/api/notes", method: "POST" },
+  review: { url: "/api/reviews", method: "PUT" },
+  chapter: { url: "/api/chapters/read", method: "PUT" },
+};
+
 async function send(item: QueueItem): Promise<SendResult> {
-  const res =
-    item.kind === "note"
-      ? await fetch("/api/notes", {
-          method: "POST",
-          headers: headers(item.userId ?? userId),
-          body: JSON.stringify(item.payload),
-        })
-      : await fetch("/api/reviews", {
-          method: "PUT",
-          headers: headers(item.userId ?? userId),
-          body: JSON.stringify(item.payload),
-        });
+  const { url, method } = ENDPOINT[item.kind];
+  const res = await fetch(url, {
+    method,
+    headers: headers(item.userId ?? userId),
+    body: JSON.stringify(item.payload),
+  });
   return classifyStatus(res.status);
 }
 
@@ -113,6 +127,83 @@ export async function saveNote(input: NoteInput): Promise<Outcome<NoteDTO[]>> {
     return { ok: false, error: (await res.json().catch(() => null))?.error ?? "Erreur" };
   } catch {
     return queue();
+  }
+}
+
+/**
+ * Marque un chapitre lu / non lu. Hors ligne: gardé en file (un seul élément par chapitre, le dernier état gagne;
+ * état absolu, donc rejouable sans risque).
+ */
+export async function saveChapterRead(input: ChapterReadInput): Promise<Outcome<{ library: LibraryState; chapters: ChapterStateDTO }>> {
+  const parsed = chapterReadInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Chapitre invalide" };
+  const id = `chapter:${userId}:${parsed.data.ref}:${parsed.data.chapter}`;
+
+  const queue = async (): Promise<Outcome<never>> => {
+    await enqueue({ id, kind: "chapter", ref: parsed.data.ref, payload: parsed.data, createdAt: Date.now() });
+    return { ok: true, queued: true };
+  };
+
+  if (!navigator.onLine) return queue();
+  try {
+    // Sous verrou: un ancien état en cours d'envoi ne doit pas arriver après celui-ci.
+    const res = await withBookLock(parsed.data.ref, async () => {
+      const res = await fetch("/api/chapters/read", {
+        method: "PUT",
+        headers: headers(userId),
+        body: JSON.stringify(parsed.data),
+      });
+      if (res.ok) {
+        await store().remove(id).catch(() => {}); // un état plus ancien en file ne doit pas l'écraser
+        notify(QUEUE_EVENT);
+      }
+      return res;
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json.sync?.queued) requestGoodreadsSync(json.sync.url);
+      return { ok: true, queued: false, data: { library: json.library, chapters: json.chapters } };
+    }
+    if (shouldQueue(res.status)) return queue();
+    return { ok: false, error: (await res.json().catch(() => null))?.error ?? "Erreur" };
+  } catch {
+    return queue();
+  }
+}
+
+/** Nombre de chapitres (null = retirer): réglage rare, en ligne seulement. */
+export async function saveChapterTotal(ref: string, total: number | null): Promise<Outcome<ChapterStateDTO>> {
+  const parsed = chaptersTotalInput.safeParse({ ref, total });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Nombre invalide" };
+  if (!navigator.onLine) return { ok: false, error: "Reconnectez-vous pour définir le nombre de chapitres." };
+  try {
+    const res = await fetch("/api/chapters", {
+      method: "PUT",
+      headers: headers(userId),
+      body: JSON.stringify(parsed.data),
+    });
+    if (res.ok) return { ok: true, queued: false, data: (await res.json()).chapters };
+    return { ok: false, error: (await res.json().catch(() => null))?.error ?? "Erreur" };
+  } catch {
+    return { ok: false, error: "Reconnectez-vous pour définir le nombre de chapitres." };
+  }
+}
+
+/** Titres des chapitres: réglage rare, en ligne seulement. */
+export async function saveChapterTitles(ref: string, titles: string[]): Promise<Outcome<ChapterStateDTO>> {
+  const parsed = chaptersTitlesInput.safeParse({ ref, titles });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Titres invalides" };
+  if (!navigator.onLine) return { ok: false, error: "Reconnectez-vous pour modifier les titres." };
+  try {
+    const res = await fetch("/api/chapters/titles", {
+      method: "PUT",
+      headers: headers(userId),
+      body: JSON.stringify(parsed.data),
+    });
+    if (res.ok) return { ok: true, queued: false, data: (await res.json()).chapters };
+    return { ok: false, error: (await res.json().catch(() => null))?.error ?? "Erreur" };
+  } catch {
+    return { ok: false, error: "Reconnectez-vous pour modifier les titres." };
   }
 }
 

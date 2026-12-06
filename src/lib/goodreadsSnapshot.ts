@@ -53,6 +53,13 @@ export async function rememberPushedRating(userId: string, bookId: string, ratin
   await writeSnapshot(userId, bookId, { ...base, rating, rated }, conflicts, client);
 }
 
+/** Goodreads affiche ce texte d'avis (relu après un envoi): c'est la nouvelle référence. */
+export async function rememberReviewText(userId: string, bookId: string, text: string, client: DbClient = db) {
+  const { base, conflicts } = await readSnapshot(userId, bookId, client);
+  delete conflicts.review;
+  await writeSnapshot(userId, bookId, { ...base, review: text, reviewAt: new Date().toISOString() }, conflicts, client);
+}
+
 /**
  * Oublie les «anciennes valeurs à ignorer» après un envoi. Elles protègent des pages périmées venues du navigateur;
  * le serveur lit des pages fraîches et ne déclare un envoi fait qu'après l'avoir revu: une ancienne valeur qui

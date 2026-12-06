@@ -45,7 +45,7 @@ const SHELF: Record<string, string> = { "to-read": "to-read", "currently-reading
 
 /** Un Goodreads minimal: une étagère, les trois écritures, et des cookies qui tournent. */
 function fakeGoodreads(account: string, bookId: string) {
-  const state = { shelf: "to-read", rating: 0, expired: false, ignoreWrites: false, challengeWrites: false, removed: false, truncated: false };
+  const state = { shelf: "to-read", rating: 0, expired: false, ignoreWrites: false, challengeWrites: false, removed: false, truncated: false, review: "", unseen: false, saves: 0, actionId: "a".repeat(40) };
   const calls: { method: string; url: URL; body: string; headers: Record<string, string> }[] = [];
   const html = () =>
     state.removed || state.truncated
@@ -66,6 +66,14 @@ function fakeGoodreads(account: string, bookId: string) {
       return new Response(text, { status, headers: h });
     };
     if (state.expired) return reply("", 302, { location: "/user/sign_in" });
+    if (method === "POST" && url.pathname === `/review/edit/${bookId}`) {
+      if (state.challengeWrites) return reply("", 202, { "x-amzn-waf-action": "challenge" });
+      const headers = init.headers as Record<string, string>;
+      if (headers["Next-Action"] !== state.actionId) return reply("", 404);
+      state.review = JSON.parse(body)[0].reviewText;
+      state.saves++;
+      return reply('0:{"a":1}\n1:{"legacyId":"123"}');
+    }
     if (method === "POST") {
       if (state.challengeWrites) return reply("", 202, { "x-amzn-waf-action": "challenge" });
       if (!state.ignoreWrites) {
@@ -78,6 +86,15 @@ function fakeGoodreads(account: string, bookId: string) {
     if (url.pathname === "/") return reply("", 202, { "x-amzn-waf-action": "challenge" });
     if (url.pathname === "/review/list") return reply("", 302, { location: `/review/list/${account}` });
     if (url.pathname === `/review/list/${account}`) return reply(html());
+    if (url.pathname === `/review/edit/${bookId}`) {
+      const row = `0:{"readingSessions":[{"id":"s1","bookId":"kca://book/k"}],"userFormattedText":${JSON.stringify(state.review || null)},"initialPrivateNotes":""}`;
+      return reply(
+        `<script src="/_next/static/chunks/app/review/edit/page-abc.js"></script><script>self.__next_f.push(${JSON.stringify([1, row])})</script>`,
+      );
+    }
+    if (url.pathname === "/_next/static/chunks/app/review/edit/page-abc.js") {
+      return reply(`x.createServerReference)("${state.actionId}",n,void 0,m,"submitReviewFormAction")`);
+    }
     if (url.pathname.startsWith("/book/isbn/")) return reply("", 302, { location: `/book/show/${bookId}-titre` });
     // Comme le vrai site: la fiche est soumise au contrôle anti-robot.
     if (url.pathname.startsWith("/book/show/")) return reply("", 202, { "x-amzn-waf-action": "challenge" });
@@ -300,6 +317,109 @@ describe("synchro directe", () => {
     t.goodreads.state.removed = true;
     expect((await server.serverSync(t.userId, "full", t.goodreads.deps)).message).toMatch(/à vérifier/);
     expect((await lib.getState(t.userId, book)).status).toBe("read");
+  });
+
+  /** Un livre lu, avec son statut déjà vu chez Goodreads. */
+  async function readBook() {
+    const t = await setup();
+    await t.connect();
+    await t.allowWrites();
+    t.goodreads.state.shelf = "read";
+    await server.serverSync(t.userId, "full", t.goodreads.deps);
+    const book = await t.bookId();
+    const age = () =>
+      db.goodreadsSnapshot.findFirstOrThrow({ where: { userId: t.userId, bookId: book } }).then((s) =>
+        db.goodreadsSnapshot.update({
+          where: { id: s.id },
+          data: { data: JSON.stringify({ ...JSON.parse(s.data), reviewAt: "2000-01-01T00:00:00.000Z" }) },
+        }),
+      );
+    const local = async () => (await db.review.findUnique({ where: { userId_bookId: { userId: t.userId, bookId: book } } }))?.content;
+    return { ...t, book, age, local };
+  }
+
+  it("envoie le texte de l'avis, le relit, et le retient comme dernier texte vu", async () => {
+    const t = await readBook();
+    await lib.setStatus(t.userId, t.book, "read");
+    await db.review.create({ data: { userId: t.userId, bookId: t.book, rating: null, content: "Un très bon livre." } });
+    await ops.enqueueReview(t.userId, t.book, "Un très bon livre.");
+    expect(await server.serverSync(t.userId, "push", t.goodreads.deps)).toMatchObject({ ok: true, message: "1 changement envoyé" });
+    expect(t.goodreads.state.review).toBe("Un très bon livre.");
+    const snapshot = await db.goodreadsSnapshot.findFirstOrThrow({ where: { userId: t.userId, bookId: t.book } });
+    expect(JSON.parse(snapshot.data).review).toBe("Un très bon livre.");
+  });
+
+  it("n'écrase jamais un avis Goodreads qu'il n'a pas vu", async () => {
+    const t = await readBook();
+    t.goodreads.state.review = "Mon avis écrit sur Goodreads";
+    await ops.enqueueReview(t.userId, t.book, "Un autre texte écrit ici");
+    const result = await server.serverSync(t.userId, "push", t.goodreads.deps);
+    expect(result.ok).toBe(false);
+    expect(t.goodreads.state).toMatchObject({ review: "Mon avis écrit sur Goodreads", saves: 0 });
+    const snapshot = await db.goodreadsSnapshot.findFirstOrThrow({ where: { userId: t.userId, bookId: t.book } });
+    expect(JSON.parse(snapshot.conflicts!).review).toMatchObject({ local: "Un autre texte écrit ici" });
+  });
+
+  it("n'envoie pas l'avis d'un livre qui n'est pas sur l'étagère Goodreads", async () => {
+    const t = await setup();
+    await t.connect();
+    await t.allowWrites();
+    const book = await db.book.create({ data: { title: "Hors étagère", authors: "[]", isbn13: `978222222${t.id}` } });
+    await ops.enqueueReview(t.userId, book.id, "Texte");
+    const result = await server.serverSync(t.userId, "push", t.goodreads.deps);
+    expect(result.ok).toBe(false);
+    expect(t.goodreads.state.saves).toBe(0);
+  });
+
+  it("n'insiste pas quand Goodreads bloque la sauvegarde de l'avis", async () => {
+    const t = await readBook();
+    await ops.enqueueReview(t.userId, t.book, "Texte");
+    t.goodreads.state.challengeWrites = true;
+    await server.serverSync(t.userId, "push", t.goodreads.deps);
+    expect(await db.syncOp.findFirstOrThrow({ where: { userId: t.userId, kind: "review" } })).toMatchObject({ status: "pending" });
+    expect(t.goodreads.calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  it("reprend un avis écrit sur Goodreads, puis ses modifications, sans écraser une modification d'ici", async () => {
+    const t = await readBook();
+    t.goodreads.state.review = "Premier texte";
+    await t.age();
+    expect(await server.serverSync(t.userId, "full", t.goodreads.deps)).toMatchObject({ changed: true });
+    expect(await t.local()).toBe("Premier texte");
+
+    t.goodreads.state.review = "Texte modifié sur Goodreads";
+    await t.age();
+    await server.serverSync(t.userId, "full", t.goodreads.deps);
+    expect(await t.local()).toBe("Texte modifié sur Goodreads");
+
+    // Modifié des deux côtés: la version d'ici reste, le désaccord est signalé.
+    await db.review.update({ where: { userId_bookId: { userId: t.userId, bookId: t.book } }, data: { content: "Version d'ici" } });
+    t.goodreads.state.review = "Encore autre chose sur Goodreads";
+    await t.age();
+    expect((await server.serverSync(t.userId, "full", t.goodreads.deps)).message).toMatch(/avis différent/);
+    expect(await t.local()).toBe("Version d'ici");
+  });
+
+  it("efface l'avis ici quand il est supprimé sur Goodreads, dès le bouton «Synchroniser»", async () => {
+    const t = await readBook();
+    t.goodreads.state.review = "Un avis";
+    await t.age();
+    await server.serverSync(t.userId, "full", t.goodreads.deps);
+    expect(await t.local()).toBe("Un avis");
+
+    t.goodreads.state.review = ""; // supprimé sur Goodreads
+    expect((await server.serverSync(t.userId, "full", t.goodreads.deps)).ok).toBe(true); // relu au plus toutes les minutes
+    await t.age();
+    await server.serverSync(t.userId, "full", t.goodreads.deps);
+    expect(await t.local()).toBeUndefined();
+  });
+
+  it("ne relit pas un avis déjà vu récemment", async () => {
+    const t = await readBook();
+    await server.serverSync(t.userId, "full", t.goodreads.deps);
+    const before = t.goodreads.calls.filter((c) => c.url.pathname.startsWith("/review/edit/")).length;
+    await server.serverSync(t.userId, "full", t.goodreads.deps);
+    expect(t.goodreads.calls.filter((c) => c.url.pathname.startsWith("/review/edit/")).length).toBe(before);
   });
 
   it("efface la session refusée et garde les changements en attente", async () => {

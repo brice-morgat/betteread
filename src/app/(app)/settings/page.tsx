@@ -3,6 +3,8 @@ import { GoodreadsConnect } from "@/components/GoodreadsConnect";
 import { GoodreadsTransfer } from "@/components/GoodreadsTransfer";
 import { LangToggle } from "@/components/LangToggle";
 import { SyncState } from "@/components/SyncState";
+import { ThemePicker } from "@/components/ThemePicker";
+import { getAccent, getTheme } from "@/lib/theme";
 import { db } from "@/lib/db";
 import { loadSession } from "@/lib/goodreadsSession";
 import { getLang } from "@/lib/lang";
@@ -11,8 +13,10 @@ import { currentSyncToken } from "@/lib/syncToken";
 
 export default async function SettingsPage() {
   const session = await auth();
-  const [lang, link, syncToken, sync, stored] = await Promise.all([
+  const [lang, theme, accent, link, syncToken, sync, stored] = await Promise.all([
     getLang(),
+    getTheme(),
+    getAccent(),
     db.syncLink.findUnique({
       where: { userId_provider: { userId: session!.user.id, provider: "goodreads" } },
     }),
@@ -24,6 +28,11 @@ export default async function SettingsPage() {
   return (
     <>
       <h1 className="font-serif text-3xl font-semibold">Réglages</h1>
+
+      <section className="mt-8">
+        <h2 className="mb-1 font-medium">Apparence</h2>
+        <ThemePicker theme={theme} accent={accent} />
+      </section>
 
       <section className="mt-8">
         <h2 className="mb-1 font-medium">Langue des livres</h2>

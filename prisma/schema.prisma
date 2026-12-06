@@ -23,6 +23,9 @@ model User {
   syncLinks SyncLink[]
   syncOps   SyncOp[]
   grSnapshots GoodreadsSnapshot[]
+  readingGoals ReadingGoal[]
+  chapterPlans BookChapters[]
+  chaptersRead ChapterRead[]
 }
 
 // Livre interne, avec références externes par fournisseur (clé: provider + externalId).
@@ -44,6 +47,8 @@ model Book {
   notes        ReadingNote[]
   reviews      Review[]
   grSnapshots  GoodreadsSnapshot[]
+  chapterPlans BookChapters[]
+  chaptersRead ChapterRead[]
 }
 
 model ExternalRef {
@@ -106,6 +111,7 @@ model ReadingNote {
   bookId    String
   content   String
   page      Int?
+  chapter   Int?     // null = note « sans chapitre »
   isQuote   Boolean  @default(false)
   // Identifiant généré sur l'appareil: rend la synchro hors ligne idempotente (pas de doublon si rejouée).
   clientId  String?  @unique
@@ -115,6 +121,7 @@ model ReadingNote {
   book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
 
   @@index([userId, bookId])
+  @@index([userId, bookId, chapter])
 }
 
 model Review {
@@ -184,4 +191,46 @@ model SyncLink {
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, provider])
+}
+
+// Objectif de lecture annuel: un seul par utilisateur et par année.
+model ReadingGoal {
+  id        String   @id @default(cuid())
+  userId    String
+  year      Int
+  target    Int      // nombre de livres, 1..1000 (validé côté serveur)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, year])
+}
+
+// Nombre de chapitres de l'exemplaire de cet utilisateur (absent = pas de chapitres).
+model BookChapters {
+  id        String   @id @default(cuid())
+  userId    String
+  bookId    String
+  total     Int      // 1..200 (validé par zod et lib/chapters.ts)
+  titles    String?  // JSON: string[] (index 0 = chapitre 1; vide ou absent = «Chapitre k»)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+}
+
+// Un chapitre lu = une ligne. Pas de ligne = non lu.
+model ChapterRead {
+  id      String   @id @default(cuid())
+  userId  String
+  bookId  String
+  chapter Int      // >= 1
+  readAt  DateTime @default(now())
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book    Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId, chapter])
+  @@index([userId, bookId])
 }

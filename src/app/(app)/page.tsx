@@ -1,5 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { auth } from "@/auth";
+import { CurrentReadings } from "@/components/CurrentReadings";
+import { ReadingGoalCard } from "@/components/ReadingGoalCard";
+import { currentYear } from "@/lib/goals";
+import { getGoalProgress } from "@/lib/goalsDb";
 import { BookBrowser, BookPanelProvider, CoverSection, type CoverItem } from "@/components/BookBrowser";
 import { LangToggle } from "@/components/LangToggle";
 import { CURATED_ROWS, type CuratedRow } from "@/data/curated";
@@ -125,9 +130,19 @@ export default async function DiscoverPage({
     );
   }
 
+  // Rappel compact, seulement si un objectif existe pour l'année en cours.
+  const session = await auth();
+  const goal = session?.user?.id ? await getGoalProgress(session.user.id, currentYear()) : null;
+
   return (
     <>
       {header}
+      {goal && <ReadingGoalCard progress={goal} year={goal.year} compact />}
+      {session?.user?.id && (
+        <Suspense fallback={null}>
+          <CurrentReadings userId={session.user.id} />
+        </Suspense>
+      )}
       <BookPanelProvider>
         <div className="space-y-10">
           {lang === "fr" ? (

@@ -2,7 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+/* Palettes: garder synchronisé avec src/lib/theme.ts (test de synchro). Ordre important: même spécificité, le dernier gagne. */
+:root,
+[data-theme="light"] {
   --background: 250 248 245;
   --surface: 255 255 255;
   --foreground: 28 25 23;
@@ -10,10 +12,56 @@
   --border: 231 226 218;
   --accent: 180 83 42;
   --accent-foreground: 255 255 255;
+  --danger: 185 28 28;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --background: 15 14 13;
+  --surface: 26 24 22;
+  --foreground: 245 242 238;
+  --muted: 168 162 158;
+  --border: 43 40 37;
+  --accent: 224 122 77;
+  --accent-foreground: 15 14 13;
+  --danger: 248 113 113;
+  color-scheme: dark;
+}
+
+[data-theme="color"] {
+  --background: 255 244 214;
+  --surface: 255 252 240;
+  --foreground: 46 16 101;
+  --muted: 101 82 140;
+  --border: 233 196 120;
+  --accent: 109 40 217;
+  --accent-foreground: 255 255 255;
+  --danger: 190 18 60;
+  color-scheme: light;
+}
+
+[data-theme="color"][data-accent="bleu"] {
+  --accent: 3 105 161;
+  --accent-foreground: 255 255 255;
+}
+
+[data-theme="color"][data-accent="vert"] {
+  --accent: 4 120 87;
+  --accent-foreground: 255 255 255;
+}
+
+[data-theme="color"][data-accent="rose"] {
+  --accent: 190 24 93;
+  --accent-foreground: 255 255 255;
+}
+
+[data-theme="color"][data-accent="orange"] {
+  --accent: 194 65 12;
+  --accent-foreground: 255 255 255;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root[data-theme="auto"] {
     --background: 15 14 13;
     --surface: 26 24 22;
     --foreground: 245 242 238;
@@ -21,6 +69,8 @@
     --border: 43 40 37;
     --accent: 224 122 77;
     --accent-foreground: 15 14 13;
+    --danger: 248 113 113;
+    color-scheme: dark;
   }
 }
 

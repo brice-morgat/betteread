@@ -34,6 +34,18 @@ describe("mergeBooks", () => {
     expect(Object.keys(out[0].sources)).toHaveLength(2);
   });
 
+  it("fusionne les genres: Google d'abord, puis Open Library, sans doublon", () => {
+    const [b] = mergeBooks([
+      [gb({ isbn13: "9780441013593", genres: ["Fiction", "Science fiction"] })],
+      [ol({ isbn13: "9780441013593", genres: ["science fiction", "Space opera"] })],
+    ]);
+    expect(b.genres).toEqual(["Fiction", "Science fiction", "Space opera"]);
+  });
+
+  it("n'a pas de genres quand aucune source n'en fournit", () => {
+    expect(mergeBooks([[gb()]])[0].genres).toBeUndefined();
+  });
+
   it("ne fusionne pas deux livres différents", () => {
     const out = mergeBooks([[gb()], [ol({ title: "Dune Messiah" })]]);
     expect(out).toHaveLength(2);

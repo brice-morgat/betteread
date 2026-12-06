@@ -171,9 +171,10 @@ export async function setProgress(
   // Mettre à jour la progression d'un livre «à lire» ou nouveau le passe en cours.
   const started = state.status !== "reading" && state.status !== "read";
   if (started) await setStatus(userId, bookId, "reading");
-  await db.readingProgress.update({
+  await db.readingProgress.upsert({
     where: { userId_bookId: { userId, bookId } },
-    data: { currentPage: p.currentPage, percent: p.percent },
+    create: { userId, bookId, currentPage: p.currentPage, percent: p.percent },
+    update: { currentPage: p.currentPage, percent: p.percent },
   });
   return started ? "reading" : null;
 }

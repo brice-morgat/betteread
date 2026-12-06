@@ -3,8 +3,12 @@ import { auth } from "@/auth";
 import { BookCover } from "@/components/BookCover";
 import { CreateListForm, DeleteListButton } from "@/components/ListsManager";
 import { ReadingCard } from "@/components/ReadingCard";
+import { ReadingGoalCard } from "@/components/ReadingGoalCard";
 import { SyncGoodreadsButton } from "@/components/SyncGoodreadsButton";
+import { healCovers } from "@/lib/coverHeal";
 import { db } from "@/lib/db";
+import { GOAL_MIN_YEAR, currentYear } from "@/lib/goals";
+import { getGoalProgress, readCountsForYear } from "@/lib/goalsDb";
 import { bookHrefSync, getState } from "@/lib/library";
 
 const parseAuthors = (s: string): string[] => {
@@ -15,9 +19,16 @@ const parseAuthors = (s: string): string[] => {
   }
 };
 
-export default async function ListsPage() {
+export default async function ListsPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
   const session = await auth();
   const userId = session!.user.id;
+
+  const thisYear = currentYear();
+  const maxYear = thisYear + 1;
+  const asked = Math.floor(Number((await searchParams).year));
+  const goalYear = Number.isFinite(asked) && asked >= GOAL_MIN_YEAR && asked <= maxYear ? asked : thisYear;
+  const goal = await getGoalProgress(userId, goalYear);
+  const goalCounts = goal ? undefined : await readCountsForYear(userId, goalYear);
 
   const link = await db.syncLink.findUnique({ where: { userId_provider: { userId, provider: "goodreads" } } });
   const shelves = await db.shelf.findMany({
@@ -30,6 +41,14 @@ export default async function ListsPage() {
       },
     },
   });
+
+  // Couvertures absentes ou devinées à l'import: on les remplace par celles des fournisseurs (comme la fiche).
+  const allBooks = new Map(shelves.flatMap((s) => s.items.map((i) => [i.book.id, i.book] as const)));
+  const healed = await healCovers([...allBooks.values()]);
+  for (const { book } of shelves.flatMap((s) => s.items)) {
+    const url = healed.get(book.id);
+    if (url) book.coverUrl = url;
+  }
 
   const byKind = (kind: string) => shelves.find((s) => s.kind === kind);
   const reading = byKind("reading")?.items ?? [];
@@ -65,6 +84,8 @@ export default async function ListsPage() {
         />
       </div>
 
+      <ReadingGoalCard key={goalYear} progress={goal} year={goalYear} maxYear={maxYear} minYear={GOAL_MIN_YEAR} counts={goalCounts} />
+
       <section>
         <h2 className="mb-3 font-serif text-xl font-semibold">En cours ({reading.length})</h2>
         {reading.length === 0 ? (
@@ -94,7 +115,7 @@ export default async function ListsPage() {
         {row(byKind("to-read")?.items ?? [], "Votre pile à lire est vide.")}
       </section>
 
-      <section>
+      <section id="lus">
         <h2 className="mb-3 font-serif text-xl font-semibold">Lus ({byKind("read")?.items.length ?? 0})</h2>
         {row(byKind("read")?.items ?? [], "Aucun livre terminé pour le moment.")}
       </section>

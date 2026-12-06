@@ -1,3 +1,4 @@
+import { cleanGenres } from "./genres";
 import { getJson, toIsbn13 } from "./http";
 import type { BookProvider, ProviderBook } from "./types";
 
@@ -112,13 +113,19 @@ export async function searchFrench(query: string, limit: number, offset = 0): Pr
   return docs.map(fromFrenchDoc);
 }
 
-async function workDescription(workId: string): Promise<string | undefined> {
+/** Description et sujets de l'œuvre (même requête): facultatifs. */
+async function workDetails(workId: string): Promise<{ description?: string; genres?: string[] }> {
   try {
-    const work = await getJson<{ description?: string | { value: string } }>(`${BASE}/works/${workId}.json`);
+    const work = await getJson<{ description?: string | { value: string }; subjects?: string[] }>(
+      `${BASE}/works/${workId}.json`,
+    );
     const d = work.description;
-    return typeof d === "string" ? d : d?.value;
+    return {
+      description: typeof d === "string" ? d : d?.value,
+      genres: cleanGenres(Array.isArray(work.subjects) ? work.subjects : undefined),
+    };
   } catch {
-    return undefined; // description facultative
+    return {};
   }
 }
 
@@ -134,7 +141,7 @@ export const openLibrary: BookProvider = {
     const [doc] = await searchDocs(`key:/works/${externalId}`, 1);
     if (!doc) return null;
     const book = fromDoc(doc);
-    book.description = await workDescription(externalId);
+    Object.assign(book, await workDetails(externalId));
     return book;
   },
 
@@ -150,7 +157,7 @@ export const openLibrary: BookProvider = {
       isbn13,
       title: matched?.title ?? book.title,
       coverUrl: olCover(matched?.cover_i, "L") ?? book.coverUrl,
-      description: await workDescription(book.externalId),
+      ...(await workDetails(book.externalId)),
     };
   },
 };

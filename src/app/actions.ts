@@ -9,6 +9,9 @@ import { parseGoodreadsUserId } from "@/lib/goodreadsAccount";
 import { CONFLICT_KEYS, type ConflictKey } from "@/lib/goodreadsMerge";
 import { serverSync } from "@/lib/goodreadsServerSync";
 import { forgetSession, hasSession } from "@/lib/goodreadsSession";
+import { currentYear } from "@/lib/goals";
+import { deleteGoal, setGoal } from "@/lib/goalsDb";
+import { goalInput } from "@/lib/schemas";
 import { dismissConflict, dismissOp, retryOp, saveGoodreadsAccount } from "@/lib/syncState";
 
 export async function setLang(lang: "fr" | "all") {
@@ -76,5 +79,34 @@ export async function dismissSyncConflict(snapshotId: string, field: ConflictKey
   if (typeof snapshotId !== "string" || !CONFLICT_KEYS.includes(field)) return { error: "Requête invalide" };
   await dismissConflict(userId, snapshotId, field);
   revalidatePath("/settings");
+  return {};
+}
+
+const GOAL_ERROR = "Entrez un nombre de livres entre 1 et 1000.";
+
+/** Fixe ou modifie l'objectif d'une année (un seul par année). */
+export async function saveReadingGoal(input: unknown): Promise<{ error?: string }> {
+  const userId = await sessionUserId();
+  const parsed = goalInput.safeParse(input);
+  if (!parsed.success) {
+    // Seuls les messages français du schéma sont renvoyés tels quels; les erreurs de type de zod sont en anglais.
+    const issue = parsed.error.issues[0];
+    if (issue?.path[0] === "year") return { error: "Année invalide." };
+    const french = issue?.path[0] === "target" && /^(Entrez|L'objectif|1000)/.test(issue.message);
+    return { error: french ? issue.message : GOAL_ERROR };
+  }
+  if (parsed.data.year > currentYear() + 1) return { error: "Cette année est trop lointaine." };
+  await setGoal(userId, parsed.data);
+  revalidatePath("/lists");
+  revalidatePath("/");
+  return {};
+}
+
+export async function removeReadingGoal(year: unknown): Promise<{ error?: string }> {
+  const userId = await sessionUserId();
+  if (typeof year !== "number" || !Number.isInteger(year)) return { error: "Requête invalide" };
+  await deleteGoal(userId, year);
+  revalidatePath("/lists");
+  revalidatePath("/");
   return {};
 }

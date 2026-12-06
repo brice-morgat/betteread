@@ -184,7 +184,7 @@ export function ReviewEditor({
         </span>
       </div>
       {error && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}

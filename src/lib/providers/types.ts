@@ -13,6 +13,7 @@ export interface ProviderBook {
   publishedYear?: number;
   rating?: number; // sur 5
   ratingsCount?: number;
+  genres?: string[];
 }
 
 export interface SearchOpts {
@@ -46,6 +47,7 @@ export interface MergedBook {
   description?: string;
   pageCount?: number;
   publishedYear?: number;
+  genres?: string[];
   ratings: Partial<Record<ProviderId, SourceRating>>;
   sources: Partial<Record<ProviderId, ProviderBook>>;
 }

@@ -68,7 +68,7 @@ export function SyncGoodreadsButton({
         </span>
       )}
       {needsScript && (
-        <span role="alert" className="max-w-xs text-right text-xs text-red-600">
+        <span role="alert" className="max-w-xs text-right text-xs text-danger">
           Installez d&apos;abord le script automatique sur cet appareil:{" "}
           <Link href="/settings" className="underline">
             Réglages

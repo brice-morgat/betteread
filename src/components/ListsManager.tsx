@@ -33,7 +33,7 @@ export function CreateListForm() {
         className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
       />
       <button className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground">Créer</button>
-      {error && <span role="alert" className="self-center text-sm text-red-600">{error}</span>}
+      {error && <span role="alert" className="self-center text-sm text-danger">{error}</span>}
     </form>
   );
 }
@@ -51,7 +51,7 @@ export function DeleteListButton({ shelfId, name }: { shelfId: string; name: str
         });
         router.refresh();
       }}
-      className="text-xs text-muted hover:text-red-600"
+      className="text-xs text-muted hover:text-danger"
     >
       Supprimer
     </button>

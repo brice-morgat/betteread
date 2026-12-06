@@ -42,7 +42,7 @@ export function ReadingCard({
           onSave={(v) => call({ action: "progress", ref: bookId, ...v })}
           onFinish={() => call({ action: "status", ref: bookId, status: "read" })}
         />
-        {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
         <div className="mt-3 border-t border-border pt-3">
           <button
             onClick={() => setNoting((v) => !v)}

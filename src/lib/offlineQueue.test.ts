@@ -165,3 +165,46 @@ describe("forUser", () => {
     expect([...base.items.keys()]).toEqual(["autre"]);
   });
 });
+
+describe("flushQueue: chapitres lus", () => {
+  const chapter = (n: number, read: boolean, createdAt: number, ref = "gb_a"): QueueItem => ({
+    id: `chapter:u:${ref}:${n}`,
+    kind: "chapter",
+    ref,
+    payload: { ref, chapter: n, read },
+    createdAt,
+  });
+
+  it("est envoyé via send puis retiré sur ok", async () => {
+    const store = memoryStore([chapter(3, true, 1)]);
+    const sent: QueueItem[] = [];
+    const r = await flushQueue(store, async (i) => (sent.push(i), "ok"));
+    expect(sent.map((i) => i.kind)).toEqual(["chapter"]);
+    expect(r).toEqual({ sent: 1, refused: 0, remaining: 0 });
+  });
+
+  it("est gardé avec failure «retry» sur un échec temporaire (5xx)", async () => {
+    const store = memoryStore([chapter(3, true, 1)]);
+    const r = await flushQueue(store, async () => classifyStatus(503));
+    expect(r.remaining).toBe(1);
+    expect(store.items.get("chapter:u:gb_a:3")?.failure).toBe("retry");
+  });
+
+  it("deux marquages du même chapitre ne laissent qu'un élément: le dernier état gagne", async () => {
+    const store = memoryStore();
+    await store.put(chapter(3, true, 1));
+    await store.put(chapter(3, false, 2)); // même id: remplace
+    expect(store.items.size).toBe(1);
+    const sent: unknown[] = [];
+    await flushQueue(store, async (i) => (sent.push(i.payload.read), "ok"));
+    expect(sent).toEqual([false]);
+  });
+
+  it("mélangé à des notes du même livre: chacun part une fois, ordre de création", async () => {
+    const store = memoryStore([note("n1", 1, "gb_a"), chapter(2, true, 2), note("n2", 3, "gb_a")]);
+    const order: string[] = [];
+    await flushQueue(store, async (i) => (order.push(i.kind), "ok"));
+    expect(order).toEqual(["note", "chapter", "note"]);
+    expect(store.items.size).toBe(0);
+  });
+});

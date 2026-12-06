@@ -10,6 +10,7 @@
  * Dans `base` et `incoming`, `undefined` veut dire «non fourni» (jamais «retiré»); `null` veut dire «vide».
  */
 import type { GoodreadsRow } from "./goodreadsCsv";
+import { sameText } from "./goodreadsEdit";
 
 export const FIELDS = ["status", "rating", "dateStarted", "dateRead"] as const;
 export type Field = (typeof FIELDS)[number];
@@ -30,6 +31,9 @@ export interface Snapshot extends Partial<Values> {
   pushed?: { at: string; previous: Values["status"][] | null };
   /** Note envoyée d'ici et confirmée: même principe que `pushed`. */
   rated?: { at: string; previous: number[] | null };
+  /** Dernier texte d'avis vu chez Goodreads, et quand il a été relu. */
+  review?: string;
+  reviewAt?: string;
   /** Compte Goodreads changé: les valeurs d'ici ne doivent pas être remplacées à la première vue. */
   keepLocal?: boolean;
 }
@@ -69,9 +73,9 @@ export interface Conflict {
   at: string;
 }
 /** `lists`: listes quittées sur Goodreads mais conservées ici. */
-export type Conflicts = Partial<Record<Field, Conflict>> & { lists?: Conflict & { names: string[] } };
+export type Conflicts = Partial<Record<Field, Conflict>> & { lists?: Conflict & { names: string[] }; review?: Conflict };
 export type ConflictKey = keyof Conflicts;
-export const CONFLICT_KEYS: readonly ConflictKey[] = [...FIELDS, "lists"];
+export const CONFLICT_KEYS: readonly ConflictKey[] = [...FIELDS, "lists", "review"];
 
 export type Decision =
   | "absent" // la source ne dit rien de ce champ
@@ -206,4 +210,50 @@ export function planAdditive(input: { base: Snapshot | null; incoming: Incoming;
     snapshot: snapshot as Snapshot,
     conflicts: { ...input.conflicts },
   };
+}
+
+export interface ReviewPlan {
+  /** Remplacer le texte d'ici par `text`. */
+  apply: boolean;
+  text: string;
+  /** Nouvelle référence: ce que Goodreads montre. */
+  base: string;
+  conflict: Conflict | null;
+}
+
+/**
+ * Texte de l'avis, à trois voies. `base`: dernier texte vu chez Goodreads (absent = jamais vu). Un texte d'ici n'est
+ * jamais remplacé par un texte vide, et jamais écrasé quand les deux côtés ont changé (conflit, valeur d'ici gardée).
+ */
+export function planReviewText(input: {
+  base: string | undefined;
+  local: string;
+  incoming: string;
+  /** Un envoi du texte d'ici attend. */
+  locked: boolean;
+  /** L'absence de texte chez Goodreads est fiable: un avis qui y a été effacé l'est aussi ici (si rien n'a changé ici). */
+  emptyIsReliable?: boolean;
+  now?: Date;
+}): ReviewPlan {
+  const { base, local, incoming, locked, emptyIsReliable = false, now = new Date() } = input;
+  const keep = (): ReviewPlan => ({ apply: false, text: local, base: incoming, conflict: null });
+  if (sameText(local, incoming)) return keep();
+  const conflict = (): ReviewPlan => ({
+    apply: false,
+    text: local,
+    base: incoming,
+    conflict: { local, goodreads: incoming, at: now.toISOString() },
+  });
+
+  if (base === undefined) {
+    if (!local.trim()) return { apply: !!incoming.trim(), text: incoming, base: incoming, conflict: null };
+    return incoming.trim() ? conflict() : keep(); // du texte seulement ici: gardé
+  }
+  if (sameText(incoming, base)) return { apply: false, text: local, base, conflict: null }; // Goodreads n'a pas changé
+  if (sameText(local, base) && !locked) {
+    if (incoming.trim()) return { apply: true, text: incoming, base: incoming, conflict: null };
+    // Avis effacé chez Goodreads: effacé ici aussi, sauf lecture douteuse.
+    return emptyIsReliable ? { apply: true, text: "", base: "", conflict: null } : keep();
+  }
+  return conflict();
 }

@@ -10,13 +10,20 @@ export function NoteComposer({
   defaultPage,
   onSaved,
   autoFocus,
+  chapter,
+  chapterTotal,
 }: {
   bookRef: string;
   defaultPage?: number | null;
   onSaved: (notes: NoteDTO[] | null) => void;
   autoFocus?: boolean;
+  /** Chapitre fixé (panneau de chapitre): le champ «Chapitre» n'est alors pas proposé. */
+  chapter?: number | null;
+  /** Nombre de chapitres connu: propose un champ «Chapitre» facultatif quand `chapter` n'est pas fixé. */
+  chapterTotal?: number | null;
 }) {
   const [content, setContent] = useState("");
+  const [chapterField, setChapterField] = useState("");
   const [page, setPage] = useState<string>(defaultPage ? String(defaultPage) : "");
   const [isQuote, setIsQuote] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,11 +40,13 @@ export function NoteComposer({
       content,
       page: page.trim() === "" ? null : Number(page),
       isQuote,
+      chapter: chapter ?? (chapterField.trim() === "" ? null : Number(chapterField)),
     });
     setBusy(false);
     if (!res.ok) return setError(res.error);
     setContent("");
     setIsQuote(false);
+    setChapterField("");
     if (res.queued) {
       setMessage("Note enregistrée sur cet appareil, elle sera envoyée dès que possible.");
       onSaved(null);
@@ -69,6 +78,20 @@ export function NoteComposer({
             className="w-20 rounded-md border border-border bg-surface px-2 py-1 text-foreground"
           />
         </label>
+        {chapter == null && chapterTotal != null && (
+          <label className="flex items-center gap-2 text-muted">
+            Chapitre
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={chapterTotal}
+              value={chapterField}
+              onChange={(e) => setChapterField(e.target.value)}
+              className="w-16 rounded-md border border-border bg-surface px-2 py-1 text-foreground"
+            />
+          </label>
+        )}
         <label className="flex items-center gap-2 text-muted">
           <input type="checkbox" checked={isQuote} onChange={(e) => setIsQuote(e.target.checked)} />
           Citation
@@ -81,7 +104,7 @@ export function NoteComposer({
         </button>
       </div>
       {error && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}
