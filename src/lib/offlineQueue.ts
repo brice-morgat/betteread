@@ -7,9 +7,13 @@ export interface QueueItem {
   /** Note: son clientId. Avis: `review:<ref>` (un seul brouillon d'avis par livre, le dernier gagne). */
   id: string;
   kind: "note" | "review";
+  /** Compte qui a écrit (absent sur les éléments créés avant ce champ). */
+  userId?: string;
   ref: string;
   payload: Record<string, unknown>;
   createdAt: number;
+  /** Dernier essai: «retry» temporaire, «refused» refus du serveur. Dans les deux cas l'écriture est gardée. */
+  failure?: "retry" | "refused";
 }
 
 export interface QueueStore {
@@ -18,30 +22,74 @@ export interface QueueStore {
   remove(id: string): Promise<void>;
 }
 
-/** ok: envoyé · retry: garder pour plus tard (réseau, session, serveur) · drop: refusé définitivement. */
-export type SendResult = "ok" | "retry" | "drop";
+/** ok: envoyé · retry: échec temporaire (réseau, session, serveur) · refused: le serveur n'en veut pas. */
+export type SendResult = "ok" | "retry" | "refused";
 
 export function classifyStatus(status: number): SendResult {
   if (status >= 200 && status < 300) return "ok";
   if (status === 401 || status === 408 || status === 429 || status >= 500) return "retry";
-  return "drop";
+  return "refused";
 }
 
+const locks = new Map<string, Promise<unknown>>();
+
+/** Une seule écriture à la fois par livre (entre onglets aussi quand le navigateur le permet). */
+export function withBookLock<T>(ref: string, task: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    return navigator.locks.request(`betterread-book:${ref}`, task) as Promise<T>;
+  }
+  const result = (locks.get(ref) ?? Promise.resolve()).then(task);
+  locks.set(
+    ref,
+    result.catch(() => {}),
+  );
+  return result;
+}
+
+/** Vue de la file limitée à un compte: ce que les autres ont écrit sur l'appareil reste intact et invisible. */
+export function forUser(store: QueueStore, userId: string): QueueStore {
+  return {
+    all: async () => (await store.all()).filter((i) => !i.userId || i.userId === userId),
+    put: (item) => store.put({ ...item, userId }),
+    remove: (id) => store.remove(id),
+  };
+}
+
+/**
+ * Envoie la file. Rien n'est retiré sans avoir été accepté par le serveur.
+ * Un échec temporaire retient les écritures suivantes du même livre (leur ordre compte),
+ * jamais celles des autres livres. Un élément refusé ne retient rien.
+ */
 export async function flushQueue(
   store: QueueStore,
   send: (item: QueueItem) => Promise<SendResult>,
-): Promise<{ sent: number; dropped: number; remaining: number }> {
+): Promise<{ sent: number; refused: number; remaining: number }> {
   const items = (await store.all()).sort((a, b) => a.createdAt - b.createdAt);
+  const held = new Set<string>();
   let sent = 0;
-  let dropped = 0;
+  let refused = 0;
   for (const item of items) {
-    const result = await send(item).catch((): SendResult => "retry");
-    if (result === "retry") break; // on garde l'ordre: on réessaiera tout le reste plus tard
-    await store.remove(item.id);
-    if (result === "ok") sent++;
-    else dropped++;
+    if (held.has(item.ref)) continue;
+    await withBookLock(item.ref, async () => {
+      // Remplacé ou retiré entre-temps (avis réécrit): on ne touche pas à la nouvelle version.
+      const unchanged = async () =>
+        (await store.all()).some(
+          (i) =>
+            i.id === item.id &&
+            i.createdAt === item.createdAt &&
+            JSON.stringify(i.payload) === JSON.stringify(item.payload),
+        );
+      if (!(await unchanged())) return;
+      const result = await send(item).catch((): SendResult => "retry");
+      if (result === "retry") held.add(item.ref);
+      if (result === "refused") refused++;
+      if (result === "ok") sent++;
+      if (!(await unchanged())) return;
+      if (result === "ok") await store.remove(item.id);
+      else await store.put({ ...item, failure: result });
+    });
   }
-  return { sent, dropped, remaining: items.length - sent - dropped };
+  return { sent, refused, remaining: (await store.all()).length };
 }
 
 const DB = "betterread-offline";

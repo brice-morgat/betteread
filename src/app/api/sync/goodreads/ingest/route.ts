@@ -12,12 +12,14 @@ const body = z.object({
   kind: z.enum(["ping", "page", "recording"]),
   url: z.string().url().max(500),
   html: z.string().max(MAX_HTML).optional(),
+  own: z.boolean().optional(), // page lue par la synchro complète
   calls: z
     .array(
       z.object({
         method: z.string().max(10),
         url: z.string().max(2000),
         body: z.string().max(8000).optional(),
+        action: z.string().max(100).optional(),
         status: z.number().int().optional(),
         response: z.string().max(3000).optional(),
       }),
@@ -113,20 +115,22 @@ export async function POST(req: Request) {
   // Mode développement uniquement (variable d'environnement): garde une copie nettoyée de la page,
   // y compris les pages pas encore prises en charge (ex. formulaire d'avis) pour apprendre leur structure.
   const saved = await capturePage(pageKind, html, url);
+  const note = saved ? ` · copie gardée (${saved})` : "";
+  if (saved) console.log(`[goodreads] page «${pageKind}» reçue et capturée: ${saved}`);
 
   try {
     if (pageKind === "book") {
-      return json({ ok: true, pageKind, message: (await ingestBookPage(userId, html)).message }, 200, origin);
+      return json({ ok: true, pageKind, message: (await ingestBookPage(userId, html)).message + note }, 200, origin);
     }
     if (pageKind === "shelf") {
-      const { message, stats } = await ingestShelfPage(userId, html, url);
-      return json({ ok: true, pageKind, message, stats }, 200, origin);
+      const { message, stats } = await ingestShelfPage(userId, html, url, parsed.data.own);
+      return json({ ok: true, pageKind, message: message + note, stats }, 200, origin);
     }
     const message = saved ? "Page enregistrée pour analyse." : "Cette page n'est pas encore prise en charge.";
     return json({ ok: true, pageKind, message }, 200, origin);
   } catch (e) {
     // Message utile (page non reconnue après un changement de Goodreads) sans exposer de détail interne.
     const message = e instanceof Error ? e.message : "Erreur d'analyse";
-    return json({ ok: false, pageKind, error: message }, 422, origin);
+    return json({ ok: false, pageKind, error: message + note }, 422, origin);
   }
 }

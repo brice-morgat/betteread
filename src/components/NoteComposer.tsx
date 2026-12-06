@@ -39,7 +39,7 @@ export function NoteComposer({
     setContent("");
     setIsQuote(false);
     if (res.queued) {
-      setMessage("Note enregistrée sur cet appareil, elle sera envoyée dès le retour du réseau.");
+      setMessage("Note enregistrée sur cet appareil, elle sera envoyée dès que possible.");
       onSaved(null);
     } else {
       onSaved(res.data);

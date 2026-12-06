@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { requestGoodreadsSync } from "@/lib/goodreadsPopup";
 import type { LibraryState } from "@/lib/library";
@@ -19,6 +19,10 @@ export function useLibrary(initial: LibraryState, initialLists: ListInfo[]) {
   const [lists, setLists] = useState(initialLists);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Rafraîchissement après une synchro Goodreads: l'écran reprend ce que le serveur connaît.
+  const server = JSON.stringify(initial);
+  useEffect(() => setState(JSON.parse(server) as LibraryState), [server]);
 
   const call = useCallback(
     async (body: Body) => {

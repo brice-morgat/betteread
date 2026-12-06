@@ -1,5 +1,11 @@
 import { AuthForm } from "@/components/AuthForm";
+import { ClearPageCache } from "@/components/ClearPageCache";
 
 export default function LoginPage() {
-  return <AuthForm mode="login" />;
+  return (
+    <>
+      <ClearPageCache />
+      <AuthForm mode="login" />
+    </>
+  );
 }

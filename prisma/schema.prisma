@@ -22,6 +22,7 @@ model User {
   reviews   Review[]
   syncLinks SyncLink[]
   syncOps   SyncOp[]
+  grSnapshots GoodreadsSnapshot[]
 }
 
 // Livre interne, avec références externes par fournisseur (clé: provider + externalId).
@@ -42,6 +43,7 @@ model Book {
   progress     ReadingProgress[]
   notes        ReadingNote[]
   reviews      Review[]
+  grSnapshots  GoodreadsSnapshot[]
 }
 
 model ExternalRef {
@@ -147,12 +149,26 @@ model SyncOp {
   @@index([userId, status])
 }
 
+// Dernières valeurs vues chez Goodreads pour un livre: sert à savoir quel côté a changé (fusion à trois voies).
+model GoodreadsSnapshot {
+  id        String   @id @default(cuid())
+  userId    String
+  bookId    String
+  data      String   // JSON (voir lib/goodreadsMerge.ts): une clé absente = jamais vue, null = vue vide
+  conflicts String?  // JSON: champs différents des deux côtés (la valeur locale est conservée)
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+}
+
 // État de synchronisation par fournisseur (Goodreads, Hardcover...).
 model SyncLink {
   id            String    @id @default(cuid())
   userId        String
   provider      String
-  encryptedAuth String?   // réservé: aucune session Goodreads n'est stockée côté serveur
+  encryptedAuth String?   // session Goodreads chiffrée (lib/goodreadsSession.ts), si l'utilisateur l'a confiée
   // Empreinte SHA-256 du jeton de synchro remis à l'utilisateur (le jeton lui-même n'est jamais stocké).
   tokenHash     String?   @unique
   // Sel aléatoire: le jeton se recalcule à partir de (AUTH_SECRET, userId, sel), sans jamais être stocké.
@@ -161,6 +177,8 @@ model SyncLink {
   writeEnabled  Boolean   @default(false)
   // Identifiant du compte Goodreads (appris dans l'adresse de l'étagère): sert à relire toute la bibliothèque.
   goodreadsUserId String?
+  // Aucune étagère n'est importée tant que l'utilisateur n'a pas confirmé que ce compte est le sien.
+  goodreadsUserConfirmed Boolean @default(false)
   lastSyncAt    DateTime?
   status        String    @default("disconnected")
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)

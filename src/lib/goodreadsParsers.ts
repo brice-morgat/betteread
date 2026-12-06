@@ -240,6 +240,14 @@ export function parseShelfPage(html: string): ShelfPage {
     const shelves = tr.querySelectorAll("td.field.shelves a.shelfLink").map((a) => a.text.trim());
     const statusShelf = shelves.find((s) => s in SHELF_STATUS);
 
+    // «Vide» seulement si la page le dit: une cellule absente ou une date illisible reste «inconnue».
+    const empty: NonNullable<GoodreadsRow["empty"]> = [];
+    if (stars?.getAttribute("data-rating") === "0") empty.push("rating");
+    const notSet = (field: string) =>
+      !tr.querySelector(`td.field.${field} .${field}_value`) && /\bnot set\b/.test(text(`td.field.${field}`));
+    if (notSet("date_started")) empty.push("dateStarted");
+    if (notSet("date_read")) empty.push("dateRead");
+
     rows.push({
       goodreadsId,
       title,
@@ -258,6 +266,9 @@ export function parseShelfPage(html: string): ShelfPage {
       // Le texte de l'avis n'est lu que depuis la fiche du livre (structure fiable); ici seule la note l'est.
       review: "",
       privateNotes: "",
+      empty,
+      // Tout livre est au moins sur une étagère: aucune étagère affichée = colonne non lue.
+      allShelves: shelves.length > 0,
     });
   }
 

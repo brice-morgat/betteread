@@ -1,11 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { autoSyncEnabled, requestGoodreadsSync, SYNC_DONE_EVENT } from "@/lib/goodreadsPopup";
+import { runServerSync } from "@/lib/serverSyncClient";
 
 /** Un clic: ouvre Goodreads, envoie vos changements, relit votre bibliothèque, puis la fenêtre se ferme. */
-export function SyncGoodreadsButton({ connected, lastSyncAt }: { connected: boolean; lastSyncAt: string | null }) {
+export function SyncGoodreadsButton({
+  connected,
+  lastSyncAt,
+  direct = false,
+}: {
+  connected: boolean;
+  lastSyncAt: string | null;
+  /** Session confiée au serveur: la synchro se fait sans fenêtre Goodreads. */
+  direct?: boolean;
+}) {
+  const router = useRouter();
+  const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [needsScript, setNeedsScript] = useState(false);
 
@@ -27,7 +40,15 @@ export function SyncGoodreadsButton({ connected, lastSyncAt }: { connected: bool
     <div className="flex flex-col items-end gap-1">
       <button
         disabled={busy}
-        onClick={() => {
+        onClick={async () => {
+          if (direct) {
+            setBusy(true);
+            setMessage(null);
+            setMessage((await runServerSync()).message);
+            setBusy(false);
+            router.refresh();
+            return;
+          }
           if (!autoSyncEnabled()) return setNeedsScript(true);
           setNeedsScript(false);
           setBusy(true);
@@ -41,6 +62,11 @@ export function SyncGoodreadsButton({ connected, lastSyncAt }: { connected: bool
       <span className="text-xs text-muted">
         {lastSyncAt ? `Dernière synchro: ${new Date(lastSyncAt).toLocaleString("fr-FR")}` : "Jamais synchronisé"}
       </span>
+      {message && (
+        <span role="status" className="max-w-xs text-right text-xs text-muted">
+          {message}
+        </span>
+      )}
       {needsScript && (
         <span role="alert" className="max-w-xs text-right text-xs text-red-600">
           Installez d&apos;abord le script automatique sur cet appareil:{" "}

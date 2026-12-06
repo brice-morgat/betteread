@@ -41,8 +41,10 @@ export async function currentSyncToken(userId: string): Promise<string | null> {
 export async function revokeSyncToken(userId: string) {
   await db.syncLink.updateMany({
     where: { userId, provider: "goodreads" },
-    data: { tokenHash: null, tokenSalt: null, status: "disconnected" },
+    // Reconnecter ne doit pas réactiver l'écriture ni envoyer d'anciens changements.
+    data: { tokenHash: null, tokenSalt: null, encryptedAuth: null, status: "disconnected", writeEnabled: false },
   });
+  await db.syncOp.deleteMany({ where: { userId, status: "pending" } });
 }
 
 /** Retourne l'utilisateur propriétaire du jeton, ou null. */

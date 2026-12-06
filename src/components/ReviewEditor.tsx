@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { saveReview } from "@/lib/offlineClient";
+import { currentUser, saveReview } from "@/lib/offlineClient";
 import type { NoteDTO, ReviewDTO } from "@/lib/schemas";
 
-const draftKey = (ref: string) => `br:draft:review:${ref}`;
+const draftKey = (ref: string) => `br:draft:review:${currentUser()}:${ref}`;
+const legacyKey = (ref: string) => `br:draft:review:${ref}`;
 
 type Draft = { rating: number | null; content: string };
 
@@ -13,20 +14,36 @@ export function ReviewEditor({
   bookRef,
   initial,
   notes,
+  goodreadsUrl,
 }: {
   bookRef: string;
   initial: ReviewDTO | null;
   notes: NoteDTO[];
+  goodreadsUrl: string;
 }) {
   const [rating, setRating] = useState<number | null>(initial?.rating ?? null);
   const [content, setContent] = useState(initial?.content ?? "");
   const [status, setStatus] = useState<"idle" | "saved" | "queued" | "draft">("idle");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState<"ok" | "error" | null>(null);
+
+  // Secours sans synchro: le texte part dans le presse-papiers, il reste à le coller sur Goodreads.
+  const copy = (text: string) =>
+    navigator.clipboard?.writeText(text).then(
+      () => setCopied("ok"),
+      () => setCopied("error"),
+    ) ?? setCopied("error");
 
   // Reprend un brouillon local non enregistré (fermeture accidentelle, hors ligne…).
   useEffect(() => {
     try {
+      // Brouillon écrit avant le rattachement aux comptes: repris une fois.
+      const legacy = localStorage.getItem(legacyKey(bookRef));
+      if (legacy) {
+        localStorage.setItem(draftKey(bookRef), legacy);
+        localStorage.removeItem(legacyKey(bookRef));
+      }
       const raw = localStorage.getItem(draftKey(bookRef));
       if (raw) {
         const d = JSON.parse(raw) as Draft;
@@ -39,6 +56,17 @@ export function ReviewEditor({
     }
   }, [bookRef]);
 
+  // Valeurs changées côté serveur (synchro Goodreads): reprises, sauf si un brouillon est en cours.
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(draftKey(bookRef))) return;
+    } catch {
+      return;
+    }
+    setRating(initial?.rating ?? null);
+    setContent(initial?.content ?? "");
+  }, [bookRef, initial?.rating, initial?.content]);
+
   function update(next: Draft) {
     setRating(next.rating);
     setContent(next.content);
@@ -50,11 +78,15 @@ export function ReviewEditor({
     }
   }
 
-  function insertNotes() {
-    const text = [...notes]
+  function notesText() {
+    return [...notes]
       .reverse() // ordre chronologique de lecture
       .map((n) => `${n.isQuote ? "« " + n.content + " »" : n.content}${n.page !== null ? ` (p. ${n.page})` : ""}`)
       .join("\n\n");
+  }
+
+  function insertNotes() {
+    const text = notesText();
     update({ rating, content: content ? `${content}\n\n${text}` : text });
   }
 
@@ -120,6 +152,35 @@ export function ReviewEditor({
           {status === "saved" && "Avis enregistré."}
           {status === "queued" && "Hors ligne: avis gardé sur l'appareil, envoi au retour du réseau."}
           {status === "draft" && "Brouillon conservé sur cet appareil."}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        {/* Un lien, pas window.open: jamais bloqué par le navigateur. */}
+        {content.trim() && (
+          <a
+            href={goodreadsUrl}
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => copy(content)}
+            className="rounded-lg border border-border px-3 py-1.5 hover:border-accent"
+          >
+            Copier mon avis et ouvrir Goodreads
+          </a>
+        )}
+        {notes.length > 0 && (
+          <a
+            href={goodreadsUrl}
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => copy(notesText())}
+            className="rounded-lg border border-border px-3 py-1.5 hover:border-accent"
+          >
+            Copier mes notes et ouvrir Goodreads
+          </a>
+        )}
+        <span role="status" className="text-muted">
+          {copied === "ok" && "Copié: collez dans Goodreads, puis enregistrez là-bas."}
+          {copied === "error" && "Copie impossible: sélectionnez le texte et copiez-le à la main."}
         </span>
       </div>
       {error && (

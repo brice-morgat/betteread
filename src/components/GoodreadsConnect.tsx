@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { setGoodreadsWrite } from "@/app/actions";
+import { setGoodreadsAccount, setGoodreadsWrite } from "@/app/actions";
 import { AUTOSYNC_KEY, autoSyncEnabled } from "@/lib/goodreadsPopup";
 import { buildBookmarklet, buildRecorder } from "@/lib/bookmarklet";
+import { GoodreadsDirect } from "./GoodreadsDirect";
 
 /** Un favori à glisser dans la barre, ou à copier à la main (obligatoire sur téléphone). */
 function BookmarkletLink({ href, label, hint }: { href: string; label: string; hint: string }) {
@@ -90,21 +91,96 @@ function AutoSync() {
   );
 }
 
+function ProfileLink({ id }: { id: string }) {
+  return (
+    <a href={`https://www.goodreads.com/user/show/${id}`} target="_blank" rel="noreferrer" className="underline">
+      n° {id}
+    </a>
+  );
+}
+
+/** Seules les étagères du compte confirmé ici sont importées. */
+function Account({ id, confirmed }: { id: string | null; confirmed: boolean }) {
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, startTransition] = useTransition();
+  const save = (input: string) =>
+    startTransition(async () => {
+      setError((await setGoodreadsAccount(input)).error ?? null);
+      setValue("");
+    });
+
+  return (
+    <div className="space-y-2 rounded-xl border border-border bg-surface p-4 text-sm">
+      <p className="font-medium">Votre compte Goodreads</p>
+      {id && confirmed ? (
+        <p className="text-muted">
+          Seules les étagères du compte <ProfileLink id={id} /> sont importées.{" "}
+          <button onClick={() => save("")} disabled={busy} className="underline hover:text-red-600">
+            Ce n&apos;est pas mon compte
+          </button>
+        </p>
+      ) : (
+        <>
+          <p className="text-muted">Aucune étagère n&apos;est importée tant que vous n&apos;avez pas confirmé votre compte.</p>
+          {id && (
+            <p className="flex flex-wrap items-center gap-2">
+              <span>
+                Compte repéré: <ProfileLink id={id} />
+              </span>
+              <button onClick={() => save(id)} disabled={busy} className="rounded-lg border border-border px-3 py-1.5">
+                C&apos;est le mien
+              </button>
+            </p>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              save(value);
+            }}
+            className="flex flex-wrap gap-2"
+          >
+            <input
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              aria-label="Adresse de votre profil Goodreads"
+              placeholder="Adresse de votre profil Goodreads"
+              className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-1.5"
+            />
+            <button disabled={busy || !value.trim()} className="rounded-lg border border-border px-3 py-1.5 disabled:opacity-50">
+              Enregistrer
+            </button>
+          </form>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="text-red-600">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Connexion à Goodreads via des favoris à lancer depuis goodreads.com (où vous êtes déjà connecté). */
 export function GoodreadsConnect({
   status,
   lastSyncAt,
   initialToken,
   writeEnabled,
-  pendingOps,
-  failedOps,
+  accountId,
+  accountConfirmed,
+  sessionSavedAt,
+  sessionExpired,
 }: {
   status: string;
   lastSyncAt: string | null;
   initialToken: string | null;
   writeEnabled: boolean;
-  pendingOps: number;
-  failedOps: number;
+  accountId: string | null;
+  accountConfirmed: boolean;
+  sessionSavedAt: string | null;
+  sessionExpired: boolean;
 }) {
   const router = useRouter();
   const [token, setToken] = useState<string | null>(initialToken);
@@ -132,16 +208,20 @@ export function GoodreadsConnect({
       <p className="text-sm text-muted">
         État:{" "}
         <strong className="text-foreground">
-          {status === "connected" ? "connecté" : status === "token-issued" ? "jeton créé, pas encore testé" : "non connecté"}
+          {status === "connected"
+            ? "connecté"
+            : status === "token-issued"
+              ? "jeton créé, pas encore testé"
+              : status === "session-expired"
+                ? "session Goodreads à renvoyer"
+                : "non connecté"}
         </strong>
         {lastSyncAt && ` · dernier contact ${new Date(lastSyncAt).toLocaleString("fr-FR")}`}
       </p>
 
-      <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
-        <li>Générez un jeton personnel une première fois (en régénérer un invalide les favoris déjà créés).</li>
-        <li>Ajoutez les favoris ci-dessous à votre navigateur. Ils restent affichés ici: pas besoin de régénérer pour les retrouver.</li>
-        <li>Sur goodreads.com (connecté), touchez « Synchroniser » sur une fiche livre ou une étagère.</li>
-      </ol>
+      <p className="text-sm text-muted">
+        Générez un jeton personnel une première fois (en régénérer un invalide les connexions déjà faites).
+      </p>
 
       <div className="flex flex-wrap gap-3">
         <button onClick={generate} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground">
@@ -166,28 +246,26 @@ export function GoodreadsConnect({
             <span>
               <strong>Envoyer mes changements vers Goodreads</strong>
               <span className="block text-muted">
-                Désactivé par défaut. Quand il est activé, un changement de statut fait dans BetterRead est mis en file, puis
-                appliqué à votre compte Goodreads au prochain clic sur le favori « Synchroniser ». Le désactiver vide la file.
+                Désactivé par défaut. Quand il est activé, un changement de statut ou de note fait dans BetterRead est
+                appliqué à votre compte Goodreads (avec la connexion directe, la progression aussi, visible dans votre fil
+                Goodreads). Noter un livre non classé peut le ranger dans « Lus » chez Goodreads. Le désactiver vide la file.
               </span>
             </span>
           </label>
-          {writeEnabled && (
-            <p className="text-muted">
-              En attente: <strong className="text-foreground">{pendingOps}</strong>
-              {failedOps > 0 && (
-                <>
-                  {" "}
-                  · refusés par Goodreads: <strong className="text-red-600">{failedOps}</strong>
-                </>
-              )}
-            </p>
-          )}
         </div>
       )}
 
-      {token && <AutoSync />}
+      {status !== "disconnected" && <Account id={accountId} confirmed={accountConfirmed} />}
 
-      {token && (
+      {token && <GoodreadsDirect token={token} savedAt={sessionSavedAt} expired={sessionExpired} />}
+
+      {token && !sessionSavedAt && (
+        <details>
+          <summary className="cursor-pointer text-sm text-muted">
+            Sans confier la session au serveur: script ou favori dans votre navigateur
+          </summary>
+          <div className="mt-3 space-y-4">
+            <AutoSync />
         <div className="space-y-5 rounded-xl border border-border bg-surface p-4 text-sm">
           <BookmarkletLink
             href={buildBookmarklet(origin, token)}
@@ -203,6 +281,8 @@ export function GoodreadsConnect({
             Sur téléphone (Safari): créez un favori quelconque, puis modifiez son adresse en collant le code copié.
           </p>
         </div>
+          </div>
+        </details>
       )}
 
       {error && (

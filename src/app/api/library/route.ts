@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import {
@@ -12,7 +12,10 @@ import {
   setProgress,
   setStatus,
 } from "@/lib/library";
-import { enqueueShelve, syncPageFor } from "@/lib/syncOps";
+import { serverSync } from "@/lib/goodreadsServerSync";
+import { hasSession } from "@/lib/goodreadsSession";
+import { ProviderUnavailableError } from "@/lib/providers/http";
+import { enqueueProgress, enqueueShelve, syncPageFor } from "@/lib/syncOps";
 
 const ref = z.string().min(3).max(120);
 const schema = z.discriminatedUnion("action", [
@@ -47,17 +50,26 @@ export async function POST(req: Request) {
       bookId = book.id;
     }
 
+    const server = await hasSession(userId);
+    let pushByServer = false;
+    // Mis en file seulement si l'écriture vers Goodreads est activée (jamais depuis un import).
+    const queueShelve = async (status: Parameters<typeof enqueueShelve>[2]) => {
+      if (!(await enqueueShelve(userId, bookId!, status))) return;
+      if (server) pushByServer = true;
+      else sync = { queued: true, url: await syncPageFor(bookId!) };
+    };
+
     switch (a.action) {
       case "status":
         await setStatus(userId, bookId!, a.status);
-        // Mis en file seulement si l'écriture vers Goodreads est activée (jamais depuis un import).
-        if (await enqueueShelve(userId, bookId!, a.status)) {
-          sync = { queued: true, url: await syncPageFor(bookId!) };
-        }
+        await queueShelve(a.status);
         break;
-      case "progress":
-        await setProgress(userId, bookId!, { currentPage: a.currentPage, percent: a.percent });
+      case "progress": {
+        await queueShelve(await setProgress(userId, bookId!, { currentPage: a.currentPage, percent: a.percent }));
+        const { progress } = await getState(userId, bookId!);
+        if (progress && (await enqueueProgress(userId, bookId!, progress.percent))) pushByServer = true;
         break;
+      }
       case "list-add":
         await addToList(userId, a.shelfId, bookId!);
         break;
@@ -74,6 +86,9 @@ export async function POST(req: Request) {
         break;
     }
 
+    // Après la réponse: l'écran n'attend pas Goodreads.
+    if (pushByServer) after(() => serverSync(userId, "push"));
+
     return NextResponse.json({
       sync, // non nul quand un changement attend d'être envoyé vers Goodreads
       library: bookId ? await getState(userId, bookId) : null,
@@ -81,6 +96,6 @@ export async function POST(req: Request) {
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Erreur";
-    return NextResponse.json({ error: msg }, { status: 400 });
+    return NextResponse.json({ error: msg }, { status: e instanceof ProviderUnavailableError ? 503 : 400 });
   }
 }

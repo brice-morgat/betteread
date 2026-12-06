@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { enrichWithStored } from "@/lib/enrich";
-import { getBookById } from "@/lib/providers/aggregate";
+import { loadBook } from "@/lib/bookFallback";
+import { ProviderUnavailableError } from "@/lib/providers/http";
 import { customLists, getStateForMerged } from "@/lib/library";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -10,9 +10,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
   }
   const session = await auth();
-  const found = await getBookById(id);
-  if (!found) return NextResponse.json({ error: "Livre introuvable" }, { status: 404 });
-  const book = await enrichWithStored(found);
+  let book;
+  try {
+    book = await loadBook(id);
+  } catch (e) {
+    if (e instanceof ProviderUnavailableError) return NextResponse.json({ error: e.message }, { status: 503 });
+    throw e;
+  }
+  if (!book) return NextResponse.json({ error: "Livre introuvable" }, { status: 404 });
   const userId = session?.user?.id;
   return NextResponse.json({
     ...book,

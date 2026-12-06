@@ -37,5 +37,8 @@ next-env.d.ts
 /prisma/*.db
 /prisma/*.db-journal
 
+# sauvegardes recopiées depuis le serveur (données personnelles)
+/sauvegardes/
+
 # pages Goodreads capturées pour développer l'extraction (données personnelles)
-/.captures/
+/.capture*/

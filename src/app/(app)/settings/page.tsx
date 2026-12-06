@@ -2,20 +2,23 @@ import { auth, signOut } from "@/auth";
 import { GoodreadsConnect } from "@/components/GoodreadsConnect";
 import { GoodreadsTransfer } from "@/components/GoodreadsTransfer";
 import { LangToggle } from "@/components/LangToggle";
+import { SyncState } from "@/components/SyncState";
 import { db } from "@/lib/db";
+import { loadSession } from "@/lib/goodreadsSession";
 import { getLang } from "@/lib/lang";
-import { opCounts } from "@/lib/syncOps";
+import { syncState } from "@/lib/syncState";
 import { currentSyncToken } from "@/lib/syncToken";
 
 export default async function SettingsPage() {
   const session = await auth();
-  const [lang, link, syncToken, ops] = await Promise.all([
+  const [lang, link, syncToken, sync, stored] = await Promise.all([
     getLang(),
     db.syncLink.findUnique({
       where: { userId_provider: { userId: session!.user.id, provider: "goodreads" } },
     }),
     currentSyncToken(session!.user.id),
-    opCounts(session!.user.id),
+    syncState(session!.user.id),
+    loadSession(session!.user.id),
   ]);
 
   return (
@@ -37,9 +40,17 @@ export default async function SettingsPage() {
           lastSyncAt={link?.lastSyncAt?.toISOString() ?? null}
           initialToken={syncToken}
           writeEnabled={link?.tokenHash ? link.writeEnabled : false}
-          pendingOps={ops.pending}
-          failedOps={ops.failed}
+          accountId={link?.goodreadsUserId ?? null}
+          accountConfirmed={link?.goodreadsUserConfirmed ?? false}
+          sessionSavedAt={stored?.savedAt ?? null}
+          sessionExpired={link?.status === "session-expired"}
         />
+        {(link?.tokenHash || sync.ops.length > 0 || sync.conflicts.length > 0) && (
+          <div className="mt-8">
+            <h3 className="mb-3 font-medium">État de la synchro</h3>
+            <SyncState {...sync} writeEnabled={!!link?.tokenHash && link.writeEnabled} direct={!!stored} />
+          </div>
+        )}
         <details className="mt-8">
           <summary className="cursor-pointer text-sm text-muted">Avancé: import et export par fichier CSV</summary>
           <div className="mt-4">

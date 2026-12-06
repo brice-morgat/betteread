@@ -1,5 +1,6 @@
 import type { Book } from "@prisma/client";
-import { db } from "./db";
+import { db, type DbClient } from "./db";
+import { findSameWork } from "./duplicateBooks";
 import { getBookById } from "./providers/aggregate";
 import type { MergedBook } from "./providers/types";
 
@@ -84,7 +85,10 @@ export async function ensureBook(ref: string): Promise<Book | null> {
     if (byIsbn) return byIsbn;
   }
 
-  const book = await db.book.create({
+  const sameWork = await findSameWork({ title: merged.title, authors: merged.authors });
+  const book =
+    sameWork ??
+    (await db.book.create({
     data: {
       title: merged.title,
       authors: JSON.stringify(merged.authors),
@@ -94,7 +98,7 @@ export async function ensureBook(ref: string): Promise<Book | null> {
       pageCount: merged.pageCount,
       publishedYear: merged.publishedYear,
     },
-  });
+  }));
   for (const s of Object.values(merged.sources)) {
     if (!s) continue;
     await db.externalRef.create({
@@ -107,38 +111,42 @@ export async function ensureBook(ref: string): Promise<Book | null> {
       },
     });
   }
+  // Fiche reprise: elle gagne l'ISBN qui lui manquait, pour que /book/isbn_… ouvre bien celle-ci.
+  if (sameWork && !sameWork.isbn13 && merged.isbn13) {
+    return db.book.update({ where: { id: sameWork.id }, data: { isbn13: merged.isbn13 } });
+  }
   return book;
 }
 
-async function statusShelf(userId: string, status: Status) {
-  const found = await db.shelf.findFirst({ where: { userId, kind: status } });
+async function statusShelf(userId: string, status: Status, client: DbClient) {
+  const found = await client.shelf.findFirst({ where: { userId, kind: status } });
   return (
     found ??
-    db.shelf.create({ data: { userId, kind: status, name: STATUS_NAME[status] } })
+    client.shelf.create({ data: { userId, kind: status, name: STATUS_NAME[status] } })
   );
 }
 
-export async function setStatus(userId: string, bookId: string, status: Status | null) {
-  await db.shelfItem.deleteMany({
+export async function setStatus(userId: string, bookId: string, status: Status | null, client: DbClient = db) {
+  await client.shelfItem.deleteMany({
     where: { bookId, shelf: { userId, kind: { in: STATUSES } } },
   });
   if (status) {
-    const shelf = await statusShelf(userId, status);
-    await db.shelfItem.create({ data: { shelfId: shelf.id, bookId } });
+    const shelf = await statusShelf(userId, status, client);
+    await client.shelfItem.create({ data: { shelfId: shelf.id, bookId } });
   }
 
-  const book = await db.book.findUniqueOrThrow({ where: { id: bookId } });
-  const prev = await db.readingProgress.findUnique({ where: { userId_bookId: { userId, bookId } } });
+  const book = await client.book.findUniqueOrThrow({ where: { id: bookId } });
+  const prev = await client.readingProgress.findUnique({ where: { userId_bookId: { userId, bookId } } });
   const now = new Date();
 
   if (status === "reading") {
-    await db.readingProgress.upsert({
+    await client.readingProgress.upsert({
       where: { userId_bookId: { userId, bookId } },
       create: { userId, bookId, startedAt: now },
       update: { startedAt: prev?.startedAt ?? now, finishedAt: null },
     });
   } else if (status === "read") {
-    await db.readingProgress.upsert({
+    await client.readingProgress.upsert({
       where: { userId_bookId: { userId, bookId } },
       create: { userId, bookId, percent: 100, currentPage: book.pageCount ?? 0, startedAt: now, finishedAt: now },
       update: {
@@ -151,46 +159,56 @@ export async function setStatus(userId: string, bookId: string, status: Status |
   }
 }
 
+/** Retourne le nouveau statut si la progression l'a changé, sinon null. */
 export async function setProgress(
   userId: string,
   bookId: string,
   input: { currentPage?: number; percent?: number },
-) {
+): Promise<Status | null> {
   const book = await db.book.findUniqueOrThrow({ where: { id: bookId } });
   const p = computeProgress(input, book.pageCount);
   const state = await getState(userId, bookId);
   // Mettre à jour la progression d'un livre «à lire» ou nouveau le passe en cours.
-  if (state.status !== "reading" && state.status !== "read") await setStatus(userId, bookId, "reading");
+  const started = state.status !== "reading" && state.status !== "read";
+  if (started) await setStatus(userId, bookId, "reading");
   await db.readingProgress.update({
     where: { userId_bookId: { userId, bookId } },
     data: { currentPage: p.currentPage, percent: p.percent },
   });
+  return started ? "reading" : null;
 }
 
-export async function createList(userId: string, name: string) {
-  return db.shelf.upsert({
-    where: { userId_name: { userId, name } },
-    create: { userId, name, kind: "custom" },
+/** Les noms des étagères de statut sont réservés: une liste «Lus» ne doit pas se confondre avec le statut. */
+export function listName(name: string): string {
+  const reserved = Object.values(STATUS_NAME).some((n) => n.toLowerCase() === name.trim().toLowerCase());
+  return reserved ? `${name.trim()} (liste)` : name;
+}
+
+export async function createList(userId: string, name: string, client: DbClient = db) {
+  const safe = listName(name);
+  return client.shelf.upsert({
+    where: { userId_name: { userId, name: safe } },
+    create: { userId, name: safe, kind: "custom" },
     update: {},
   });
 }
 
-async function ownCustomShelf(userId: string, shelfId: string) {
-  return db.shelf.findFirst({ where: { id: shelfId, userId, kind: "custom" } });
+async function ownCustomShelf(userId: string, shelfId: string, client: DbClient = db) {
+  return client.shelf.findFirst({ where: { id: shelfId, userId, kind: "custom" } });
 }
 
-export async function addToList(userId: string, shelfId: string, bookId: string) {
-  if (!(await ownCustomShelf(userId, shelfId))) throw new Error("Liste introuvable");
-  await db.shelfItem.upsert({
+export async function addToList(userId: string, shelfId: string, bookId: string, client: DbClient = db) {
+  if (!(await ownCustomShelf(userId, shelfId, client))) throw new Error("Liste introuvable");
+  await client.shelfItem.upsert({
     where: { shelfId_bookId: { shelfId, bookId } },
     create: { shelfId, bookId },
     update: {},
   });
 }
 
-export async function removeFromList(userId: string, shelfId: string, bookId: string) {
-  if (!(await ownCustomShelf(userId, shelfId))) throw new Error("Liste introuvable");
-  await db.shelfItem.deleteMany({ where: { shelfId, bookId } });
+export async function removeFromList(userId: string, shelfId: string, bookId: string, client: DbClient = db) {
+  if (!(await ownCustomShelf(userId, shelfId, client))) throw new Error("Liste introuvable");
+  await client.shelfItem.deleteMany({ where: { shelfId, bookId } });
 }
 
 export async function deleteList(userId: string, shelfId: string) {
@@ -198,11 +216,11 @@ export async function deleteList(userId: string, shelfId: string) {
   await db.shelf.delete({ where: { id: shelfId } });
 }
 
-export async function getState(userId: string, bookId: string): Promise<LibraryState> {
+export async function getState(userId: string, bookId: string, client: DbClient = db): Promise<LibraryState> {
   const [book, items, progress] = await Promise.all([
-    db.book.findUnique({ where: { id: bookId } }),
-    db.shelfItem.findMany({ where: { bookId, shelf: { userId } }, include: { shelf: true } }),
-    db.readingProgress.findUnique({ where: { userId_bookId: { userId, bookId } } }),
+    client.book.findUnique({ where: { id: bookId } }),
+    client.shelfItem.findMany({ where: { bookId, shelf: { userId } }, include: { shelf: true } }),
+    client.readingProgress.findUnique({ where: { userId_bookId: { userId, bookId } } }),
   ]);
   const status = (items.find((i) => STATUSES.includes(i.shelf.kind as Status))?.shelf.kind ?? null) as Status | null;
   return {

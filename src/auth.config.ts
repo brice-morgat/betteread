@@ -13,6 +13,10 @@ export const authConfig = {
       if (isPublic) {
         return loggedIn ? Response.redirect(new URL("/", nextUrl)) : true;
       }
+      // Une API doit répondre 401, pas rediriger: la file hors ligne prendrait la page /login pour un envoi réussi.
+      if (!loggedIn && nextUrl.pathname.startsWith("/api/")) {
+        return Response.json({ error: "Non connecté" }, { status: 401 });
+      }
       return loggedIn;
     },
     jwt({ token, user }) {

@@ -58,7 +58,11 @@ export default async function ListsPage() {
     <div className="space-y-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <h1 className="font-serif text-3xl font-semibold">Mes listes</h1>
-        <SyncGoodreadsButton connected={!!link?.tokenHash} lastSyncAt={link?.lastSyncAt?.toISOString() ?? null} />
+        <SyncGoodreadsButton
+          connected={!!link?.tokenHash}
+          direct={!!link?.encryptedAuth}
+          lastSyncAt={link?.lastSyncAt?.toISOString() ?? null}
+        />
       </div>
 
       <section>

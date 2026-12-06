@@ -1,4 +1,4 @@
-import { getJson, toIsbn13, yearOf } from "./http";
+import { getJson, HttpError, toIsbn13, yearOf } from "./http";
 import type { BookProvider, ProviderBook } from "./types";
 
 const BASE = "https://www.googleapis.com/books/v1/volumes";
@@ -61,7 +61,8 @@ export const googleBooks: BookProvider = {
 
   async search(query, limit = 20, opts) {
     const lang = opts?.lang ? `&langRestrict=${opts.lang}` : "";
-    const url = `${BASE}?q=${encodeURIComponent(query)}&maxResults=${Math.min(limit, 40)}&printType=books${lang}`;
+    const start = opts?.offset ? `&startIndex=${opts.offset}` : "";
+    const url = `${BASE}?q=${encodeURIComponent(query)}&maxResults=${Math.min(limit, 40)}&printType=books${lang}${start}`;
     const r = await getJson<{ items?: GBVolume[] }>(withKey(url), opts?.revalidate);
     return (r.items ?? [])
       .map(fromVolume)
@@ -71,8 +72,9 @@ export const googleBooks: BookProvider = {
   async getBook(externalId) {
     try {
       return fromVolume(await getJson<GBVolume>(withKey(`${BASE}/${encodeURIComponent(externalId)}`)));
-    } catch {
-      return null;
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 404) return null;
+      throw e;
     }
   },
 
@@ -81,3 +83,14 @@ export const googleBooks: BookProvider = {
     return r.items?.[0] ? fromVolume(r.items[0]) : null;
   },
 };
+
+/** Dernières parutions en français. Google trie par date, pas par popularité, et date parfois dans le futur. */
+export async function newestFrench(): Promise<{ book: ProviderBook; publishedDate: string }[]> {
+  const url = `${BASE}?q=subject:fiction&orderBy=newest&langRestrict=fr&printType=books&maxResults=40`;
+  const r = await getJson<{ items?: GBVolume[] }>(withKey(url), 6 * 3600);
+  return (r.items ?? []).flatMap((v) => {
+    const book = fromVolume(v);
+    const publishedDate = v.volumeInfo.publishedDate;
+    return book && publishedDate && !isNoise(book.title) ? [{ book, publishedDate }] : [];
+  });
+}

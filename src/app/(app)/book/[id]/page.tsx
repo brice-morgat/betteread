@@ -8,15 +8,28 @@ import { NotesPanel } from "@/components/NotesPanel";
 import { ReviewEditor } from "@/components/ReviewEditor";
 import { customLists, getStateForMerged } from "@/lib/library";
 import { getReview, listNotes } from "@/lib/notes";
-import { enrichWithStored } from "@/lib/enrich";
-import { getBookById } from "@/lib/providers/aggregate";
+import { loadBook } from "@/lib/bookFallback";
+import { goodreadsReviewUrl } from "@/lib/goodreadsLinks";
+import { ProviderUnavailableError } from "@/lib/providers/http";
 
 export default async function BookPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^(isbn|ol|gb)_[A-Za-z0-9_-]+$/.test(id)) notFound();
-  const found = await getBookById(id);
-  if (!found) notFound();
-  const book = await enrichWithStored(found);
+  let book;
+  try {
+    book = await loadBook(id);
+  } catch (e) {
+    if (!(e instanceof ProviderUnavailableError)) throw e;
+    return (
+      <>
+        <Link href="/" className="text-sm text-muted hover:text-foreground">
+          ← Retour
+        </Link>
+        <p className="mt-4 text-muted">{e.message}</p>
+      </>
+    );
+  }
+  if (!book) notFound();
 
   const session = await auth();
   const userId = session!.user.id;
@@ -24,6 +37,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
   const [notes, review] = library.bookId
     ? await Promise.all([listNotes(userId, library.bookId), getReview(userId, library.bookId)])
     : [[], null];
+  const goodreadsUrl = await goodreadsReviewUrl(library.bookId, book);
 
   return (
     <>
@@ -65,7 +79,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
                   servir de base.
                 </p>
               )}
-              <ReviewEditor bookRef={book.id} initial={review} notes={notes} />
+              <ReviewEditor bookRef={book.id} initial={review} notes={notes} goodreadsUrl={goodreadsUrl} />
             </section>
           )}
         </div>

@@ -1,7 +1,7 @@
 /**
- * Sélection éditoriale pour l'accueil en français.
- * Aucune source gratuite ne fournit de «tendances» en français: ces rangées sont
- * maintenues à la main, puis chaque titre est résolu via Google Books (cache 7 jours).
+ * Sélection éditoriale pour l'accueil en français, affichée sous les classements (providers/charts.ts).
+ * Elle reste là quand ceux-ci tombent. Maintenue à la main, chaque titre est résolu via
+ * Google Books, ou Open Library en secours (cache 7 jours).
  * À remplacer par une sélection personnalisée quand l'historique de lecture existera.
  */
 export interface CuratedRow {

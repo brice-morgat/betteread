@@ -1,5 +1,5 @@
 import type { ReadingNote, Review } from "@prisma/client";
-import { db } from "./db";
+import { db, type DbClient } from "./db";
 import type { NoteDTO, ReviewDTO } from "./schemas";
 
 export const toNoteDTO = (n: ReadingNote): NoteDTO => ({
@@ -29,15 +29,16 @@ export async function createNote(
   userId: string,
   bookId: string,
   data: { content: string; page?: number | null; isQuote: boolean; clientId?: string },
+  client: DbClient = db,
 ) {
   if (data.clientId) {
-    const existing = await db.readingNote.findUnique({ where: { clientId: data.clientId } });
+    const existing = await client.readingNote.findUnique({ where: { clientId: data.clientId } });
     if (existing) {
       if (existing.userId !== userId) throw new Error("Conflit d'identifiant");
       return existing;
     }
   }
-  return db.readingNote.create({
+  return client.readingNote.create({
     data: { userId, bookId, content: data.content, page: data.page ?? null, isQuote: data.isQuote, clientId: data.clientId },
   });
 }
@@ -61,8 +62,8 @@ export async function deleteNote(userId: string, id: string): Promise<string | n
   return note.bookId;
 }
 
-export async function getReview(userId: string, bookId: string): Promise<ReviewDTO | null> {
-  const r = await db.review.findUnique({ where: { userId_bookId: { userId, bookId } } });
+export async function getReview(userId: string, bookId: string, client: DbClient = db): Promise<ReviewDTO | null> {
+  const r = await client.review.findUnique({ where: { userId_bookId: { userId, bookId } } });
   return r ? toReviewDTO(r) : null;
 }
 
@@ -71,12 +72,13 @@ export async function saveReview(
   userId: string,
   bookId: string,
   data: { rating: number | null; content: string },
+  client: DbClient = db,
 ): Promise<ReviewDTO | null> {
   if (!data.content && data.rating === null) {
-    await db.review.deleteMany({ where: { userId, bookId } });
+    await client.review.deleteMany({ where: { userId, bookId } });
     return null;
   }
-  const r = await db.review.upsert({
+  const r = await client.review.upsert({
     where: { userId_bookId: { userId, bookId } },
     create: { userId, bookId, rating: data.rating, content: data.content },
     update: { rating: data.rating, content: data.content },

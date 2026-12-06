@@ -25,6 +25,13 @@ export interface GoodreadsRow {
   customShelves: string[];
   review: string;
   privateNotes: string;
+  /*
+   * Ce que la source permet d'affirmer (synchro). Par défaut, une valeur absente veut dire «inconnue», jamais «retirée».
+   */
+  /** Champs que la page montre explicitement vides. */
+  empty?: ("rating" | "dateStarted" | "dateRead")[];
+  /** `customShelves` est la liste complète: une étagère absente a été retirée. */
+  allShelves?: boolean;
 }
 
 const RESERVED_SHELVES = new Set(["read", "currently-reading", "to-read"]);

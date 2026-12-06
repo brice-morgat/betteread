@@ -2,7 +2,8 @@ import { APPSYNC_URL } from "./goodreadsApi";
 
 /**
  * Favori «Synchroniser», à lancer sur une page goodreads.com (où l'utilisateur est déjà connecté):
- *  1. envoie le HTML de la page ouverte à BetterRead, qui l'analyse côté serveur (lecture);
+ *  1. redemande à Goodreads la page ouverte et envoie ce HTML frais à BetterRead, qui l'analyse (lecture). Le contenu
+ *     de l'onglet n'est pas envoyé: ses données datent de son chargement et pourraient annuler un changement plus récent;
  *  2. si l'utilisateur a activé l'écriture, exécute dans le navigateur les changements en attente (écriture).
  *
  * Sécurité: aucun cookie, mot de passe ni jeton Goodreads n'est envoyé à BetterRead (les jetons que contient le HTML
@@ -24,10 +25,14 @@ async function brSync(P){
 const say=[];let ok=true;
 try{
 if(P.ingest){
-const r=await post("/api/sync/goodreads/ingest",{kind:"page",url:location.href,html:C(document.documentElement.outerHTML)});
+const f=await fetch(location.href,{credentials:"include",cache:"no-store"});
+if(!f.ok){ok=false;say.push("Page non relue (code "+f.status+"): rechargez-la et réessayez.")}
+else{
+const r=await post("/api/sync/goodreads/ingest",{kind:"page",url:f.url,html:C(await f.text())});
 const j=await r.json().catch(()=>({}));
 if(r.status===401)return{ok:false,lines:["Jeton refusé. Réglages → Goodreads, puis recréez le favori ou le script."]};
 say.push(r.ok?"Page reçue ("+(L[j.pageKind]||"autre")+")"+(j.message?": "+j.message:""):"Page non analysée: "+(j.error||"code "+r.status))
+}
 }
 let o={needPages:[],requests:[],jwtPage:null};
 for(let i=0;i<3;i++){
@@ -37,7 +42,7 @@ o=await g.json();
 if(!o.needPages||!o.needPages.length||i===2)break;
 for(const u of o.needPages){
 if(!/^https:\\/\\/www\\.goodreads\\.com\\//.test(u))continue;
-try{const p=await fetch(u,{credentials:"include"});const h=await p.text();await post("/api/sync/goodreads/ingest",{kind:"page",url:p.url,html:C(h)})}catch(e){}
+try{const p=await fetch(u,{credentials:"include",cache:"no-store"});const h=await p.text();await post("/api/sync/goodreads/ingest",{kind:"page",url:p.url,html:C(h)})}catch(e){}
 }
 }
 if(o.requests&&o.requests.length&&o.jwtPage&&/^https:\\/\\/www\\.goodreads\\.com\\//.test(o.jwtPage)){
@@ -70,9 +75,9 @@ let total=0,got=0,created=0,upd=0;
 for(let n=1;n<=30;n++){
 let j={};
 try{
-const p=await fetch(o.listUrl+"&page="+n,{credentials:"include"});
+const p=await fetch(o.listUrl+"&page="+n,{credentials:"include",cache:"no-store"});
 const h=await p.text();
-const r=await post("/api/sync/goodreads/ingest",{kind:"page",url:p.url,html:C(h)});
+const r=await post("/api/sync/goodreads/ingest",{kind:"page",url:p.url,html:C(h),own:true});
 j=await r.json().catch(()=>({}));
 if(!r.ok||!j.stats){ok=false;say.push("Bibliothèque non lue: "+(j.error||"page inattendue"));break}
 }catch(e){ok=false;say.push("Bibliothèque illisible.");break}
@@ -111,7 +116,7 @@ export function buildUserscript(appOrigin: string, token: string): string {
   return `// ==UserScript==
 // @name         BetterRead – synchronisation Goodreads
 // @namespace    betterread
-// @version      1.0
+// @version      1.3
 // @description  Envoie vos changements BetterRead vers Goodreads et lit vos livres, avec votre session. Contient votre jeton personnel: ne le partagez pas.
 // @match        https://www.goodreads.com/*
 // @grant        none
@@ -123,14 +128,15 @@ ${syncCore(appOrigin, token)}
 const popup=window.name==="brsync"||location.hash.indexOf("#brsync")===0;
 const full=location.hash==="#brsync-full";
 const ingestable=/^\\/book\\/show\\//.test(location.pathname)||/^\\/review\\/list(\\/|$)/.test(location.pathname);
-let box=null,busy=false;
-const show=t=>{if(!popup||!document.body)return;if(!box){box=document.createElement("div");box.style.cssText="position:fixed;z-index:2147483647;left:0;right:0;top:0;padding:14px;background:#1c1917;color:#fff;font:14px sans-serif;text-align:center";document.body.appendChild(box)}box.textContent=t};
+let box=null,busy=false,hide=0;
+const show=t=>{if(!document.body)return;if(!box){box=document.createElement("div");box.style.cssText="position:fixed;z-index:2147483647;left:0;right:0;top:0;padding:14px;background:#1c1917;color:#fff;font:14px sans-serif;text-align:center";box.onclick=()=>{box.remove();box=null}}if(!box.isConnected)document.body.appendChild(box);box.textContent=t;clearTimeout(hide);if(!popup)hide=setTimeout(()=>{if(box)box.remove()},8000)};
 async function go(first){
 if(busy)return;busy=true;
 try{
-show("BetterRead synchronise…");
+const loud=popup||(first&&ingestable);
+if(loud)show("BetterRead synchronise…");
 const R=await brSync({ingest:first&&ingestable,full:first&&full});
-show("BetterRead: "+(R.lines.join(" · ")||"rien à envoyer"));
+if(loud||(R.ok&&R.lines.length))show("BetterRead: "+(R.lines.join(" · ")||"rien à envoyer"));
 if(popup&&R.ok)setTimeout(()=>window.close(),1500)
 }finally{busy=false}
 }
@@ -143,7 +149,9 @@ setInterval(()=>{if(document.visibilityState==="visible")go(false)},60000)
 /**
  * Enregistreur (outil de développement): note les appels réseau que Goodreads fait quand vous agissez
  * (changer d'étagère, noter…), pour que BetterRead sache comment écrire sur votre compte.
- * 1er clic: démarre. Faites l'action. 2e clic: envoie la liste. Ne retient jamais d'en-têtes (cookies, jetons).
+ * 1er clic: démarre. Faites l'action. 2e clic: envoie la liste. Chaque action est aussi envoyée dès son départ, car
+ * un formulaire qui recharge la page efface l'enregistreur. Le seul en-tête retenu est «next-action» (nom de l'action
+ * appelée), jamais les cookies ni les jetons.
  */
 export function buildRecorder(appOrigin: string, token: string): string {
   const code = `(async()=>{
@@ -151,6 +159,7 @@ const A=${JSON.stringify(appOrigin)},T=${JSON.stringify(token)};
 if(!/(^|\\.)goodreads\\.com$/.test(location.hostname)){alert("BetterRead: ouvrez d'abord une page goodreads.com.");return}
 const S=window.__brRec;
 if(S){
+document.removeEventListener("submit",S.h,true);HTMLFormElement.prototype.submit=S.fs;
 window.fetch=S.f;XMLHttpRequest.prototype.open=S.o;XMLHttpRequest.prototype.send=S.s;navigator.sendBeacon=S.b;delete window.__brRec;
 const res=performance.getEntriesByType("resource").filter(e=>e.startTime>=S.t0&&/^(fetch|xmlhttprequest|beacon|other)$/.test(e.initiatorType)&&e.name.indexOf(A)!==0&&!/\\.(js|css|png|jpe?g|gif|svg|webp|woff2?|ico)(\\?|$)/i.test(e.name)).slice(0,100).map(e=>({url:e.name.slice(0,1000),type:e.initiatorType,status:e.responseStatus||undefined,at:Math.round(e.startTime-S.t0)}));
 try{
@@ -162,19 +171,29 @@ return}
 const calls=[],f=window.fetch,o=XMLHttpRequest.prototype.open,s=XMLHttpRequest.prototype.send;
 const keep=(m,u)=>u.indexOf(A)!==0&&(m!=="GET"||/graphql|appsync/i.test(u));
 const str=b=>{if(b==null)return undefined;if(typeof b==="string")return b.slice(0,8000);try{if(b instanceof URLSearchParams)return b.toString().slice(0,8000);if(b instanceof FormData)return Array.from(b.entries()).map(e=>e[0]+"="+(typeof e[1]==="string"?e[1]:"[fichier]")).join("&").slice(0,8000)}catch(e){}return"[corps non texte]"};
+const noise=/\\/(logging|report_metric|metrics_logging)|unagi\\.amazon|awswaf/i;
+const now=c=>{if(noise.test(c.url)||c.url.indexOf(A)===0)return;try{f.call(window,A+"/api/sync/goodreads/ingest",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json","Authorization":"Bearer "+T},body:JSON.stringify({kind:"recording",url:location.href,calls:[c]})}).catch(()=>{})}catch(e){}};
+const abs=u=>{try{return new URL(u,location.href).href}catch(e){return String(u)}};
+const form=x=>{if(x&&String(x.method).toUpperCase()==="POST"){const c={method:"FORM",url:abs(x.getAttribute("action")||location.href),body:str(new FormData(x))};calls.push(c);now(c)}};
+const h=e=>form(e.target),fs=HTMLFormElement.prototype.submit;
+document.addEventListener("submit",h,true);
+HTMLFormElement.prototype.submit=function(){form(this);return fs.apply(this,arguments)};
 window.fetch=async function(i,n){
 const u=String(typeof i==="string"?i:(i&&i.url)||i),m=String((n&&n.method)||(i&&i.method)||"GET").toUpperCase();
+let a;try{a=new Headers((n&&n.headers)||(i&&i.headers)||{}).get("next-action")||undefined}catch(e){}
+if(keep(m,u))now({method:m,url:abs(u),body:str(n&&n.body),action:a});
 const res=await f.apply(this,arguments);
-if(keep(m,u)){const c={method:m,url:u,body:str(n&&n.body),status:res.status};try{c.response=(await res.clone().text()).slice(0,3000)}catch(e){}calls.push(c)}
+if(keep(m,u)){const c={method:m,url:u,body:str(n&&n.body),action:a,status:res.status};try{c.response=(await res.clone().text()).slice(0,3000)}catch(e){}calls.push(c)}
 return res};
 XMLHttpRequest.prototype.open=function(m,u){this.__br={method:String(m).toUpperCase(),url:String(u)};return o.apply(this,arguments)};
 XMLHttpRequest.prototype.send=function(b){const x=this,i=x.__br;
+if(i&&keep(i.method,i.url))now({method:i.method,url:abs(i.url),body:str(b)});
 if(i&&keep(i.method,i.url)){x.addEventListener("loadend",function(){const c={method:i.method,url:i.url,body:str(b),status:x.status};try{c.response=String(x.responseText).slice(0,3000)}catch(e){}calls.push(c)})}
 return s.apply(this,arguments)};
 const b=navigator.sendBeacon;
 if(b){navigator.sendBeacon=function(u,d){const url=String(u);if(url.indexOf(A)!==0)calls.push({method:"BEACON",url,body:str(d)});return b.apply(this,arguments)}}
-window.__brRec={calls,f,o,s,b,t0:performance.now()};
-alert("BetterRead: enregistrement démarré.\\nFaites maintenant l'action sur Goodreads (sans recharger la page), puis recliquez ce favori pour envoyer.")
+window.__brRec={calls,f,o,s,b,h,fs,t0:performance.now()};
+alert("BetterRead: enregistrement démarré.\\nFaites maintenant l'action sur Goodreads. Elle est envoyée au fur et à mesure. Si la page ne change pas, recliquez ce favori pour terminer; si elle se recharge, c'est déjà fini.")
 })()`;
   return "javascript:" + encodeURIComponent(code.replace(/\n/g, ""));
 }

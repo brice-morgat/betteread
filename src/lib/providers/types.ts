@@ -19,6 +19,8 @@ export interface SearchOpts {
   lang?: "fr";
   /** Durée de cache serveur en secondes. */
   revalidate?: number;
+  /** Nombre de résultats à sauter (pagination). */
+  offset?: number;
 }
 
 /** Chaque source implémente cette interface et ignore les autres. */

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("./db", () => ({ db: {} }));
 vi.mock("./providers/aggregate", () => ({ getBookById: vi.fn() }));
 
-import { clampPercent, computeProgress } from "./library";
+import { clampPercent, computeProgress, listName } from "./library";
 import { isNoise } from "./providers/googlebooks";
 
 describe("computeProgress", () => {
@@ -42,4 +42,14 @@ describe("isNoise (filtre des résultats Google)", () => {
   it.each(["La Horde du Contrevent", "Dune", "Le Résumé de tout"])("garde %s", (t) =>
     expect(isNoise(t)).toBe(false),
   );
+});
+
+describe("listName", () => {
+  it.each(["Lus", "à lire", " En cours "])("écarte le nom de statut «%s»", (name) => {
+    expect(listName(name)).toBe(`${name.trim()} (liste)`);
+  });
+
+  it("laisse les autres noms intacts", () => {
+    expect(listName("Lus en vacances")).toBe("Lus en vacances");
+  });
 });

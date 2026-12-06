@@ -1,9 +1,11 @@
+import Link from "next/link";
 import { Suspense } from "react";
-import { BookBrowser, BookPanelProvider, CoverSection } from "@/components/BookBrowser";
+import { BookBrowser, BookPanelProvider, CoverSection, type CoverItem } from "@/components/BookBrowser";
 import { LangToggle } from "@/components/LangToggle";
 import { CURATED_ROWS, type CuratedRow } from "@/data/curated";
 import { getLang } from "@/lib/lang";
-import { resolveCurated, searchBooks } from "@/lib/providers/aggregate";
+import { searchBooks } from "@/lib/providers/aggregate";
+import { curatedList, popularFrance, popularThisMonth, recentFrance } from "@/lib/providers/charts";
 import { bySubject, trending } from "@/lib/providers/openlibrary";
 
 const OL_ROWS: { title: string; subject: string }[] = [
@@ -28,26 +30,36 @@ function RowSkeleton({ title }: { title: string }) {
 }
 
 async function CuratedRowView({ row }: { row: CuratedRow }) {
-  const found = await Promise.allSettled(row.books.map(([t, a]) => resolveCurated(t, a)));
-  const items = found.flatMap((r) =>
-    r.status === "fulfilled" && r.value
-      ? [{ id: r.value.id, title: r.value.title, authors: r.value.authors, coverUrl: r.value.coverUrl }]
-      : [],
-  );
+  const items = await curatedList(row);
   return items.length ? <CoverSection title={row.title} items={items} /> : null;
 }
 
-async function OpenLibraryRow({ title, load }: { title: string; load: () => ReturnType<typeof trending> }) {
+/** Une rangée dont la source est en panne disparaît sans toucher aux autres. */
+async function SourceRow({ title, load, min = 1 }: { title: string; load: () => Promise<CoverItem[]>; min?: number }) {
   const items = await load().catch(() => []);
-  return items.length ? <CoverSection title={title} items={items} /> : null;
+  return items.length >= min ? <CoverSection title={title} items={items} /> : null;
+}
+
+function Row({ title, load, min }: { title: string; load: () => Promise<CoverItem[]>; min?: number }) {
+  return (
+    <Suspense fallback={<RowSkeleton title={title} />}>
+      <SourceRow title={title} load={load} min={min} />
+    </Suspense>
+  );
+}
+
+function pageHref(q: string, page: number) {
+  return `/?q=${encodeURIComponent(q)}${page > 1 ? `&page=${page}` : ""}`;
 }
 
 export default async function DiscoverPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; page?: string }>;
 }) {
-  const q = (await searchParams).q?.trim();
+  const params = await searchParams;
+  const q = params.q?.trim();
+  const page = Math.min(20, Math.max(1, Math.floor(Number(params.page)) || 1));
   const lang = await getLang();
 
   const header = (
@@ -69,23 +81,46 @@ export default async function DiscoverPage({
   );
 
   if (q) {
-    const results = await searchBooks(q, 24, lang === "fr" ? "fr" : undefined);
+    const { results, hasMore, unavailable } = await searchBooks(q, {
+      lang: lang === "fr" ? "fr" : undefined,
+      page,
+    });
+    const pageLink = "rounded-lg border border-border px-4 py-2 text-sm";
     return (
       <>
         {header}
         {results.length === 0 ? (
-          <p className="text-muted">Aucun résultat. Essayez un autre titre ou un nom d&apos;auteur.</p>
+          <p className="text-muted">
+            {unavailable
+              ? "La recherche est momentanément indisponible, réessayez plus tard."
+              : page > 1
+                ? "Plus de résultats."
+                : "Aucun résultat. Essayez un autre titre ou un nom d'auteur."}
+          </p>
         ) : (
           <BookBrowser
+            key={page}
             sections={[
               {
-                title: `Résultats pour « ${q} »`,
+                title: `Résultats pour « ${q} »${page > 1 ? ` (page ${page})` : ""}`,
                 layout: "grid",
                 items: results.map((b) => ({ id: b.id, title: b.title, authors: b.authors, coverUrl: b.coverUrl })),
               },
             ]}
           />
         )}
+        <nav aria-label="Pages de résultats" className="mt-8 flex gap-3">
+          {page > 1 && (
+            <Link href={pageHref(q, page - 1)} className={pageLink}>
+              ← Page précédente
+            </Link>
+          )}
+          {hasMore && results.length > 0 && page < 20 && (
+            <Link href={pageHref(q, page + 1)} className={`${pageLink} ml-auto`}>
+              Page suivante →
+            </Link>
+          )}
+        </nav>
       </>
     );
   }
@@ -96,20 +131,22 @@ export default async function DiscoverPage({
       <BookPanelProvider>
         <div className="space-y-10">
           {lang === "fr" ? (
-            CURATED_ROWS.map((row) => (
-              <Suspense key={row.title} fallback={<RowSkeleton title={row.title} />}>
-                <CuratedRowView row={row} />
-              </Suspense>
-            ))
+            <>
+              {/* min: une rangée de un ou deux titres n'apporte rien. */}
+              <Row title="Populaires en France (ebooks Apple Books)" load={popularFrance} min={3} />
+              <Row title="Nouveautés récentes" load={() => recentFrance()} min={3} />
+              {CURATED_ROWS.map((row) => (
+                <Suspense key={row.title} fallback={<RowSkeleton title={row.title} />}>
+                  <CuratedRowView row={row} />
+                </Suspense>
+              ))}
+            </>
           ) : (
             <>
-              <Suspense fallback={<RowSkeleton title="Tendances du moment" />}>
-                <OpenLibraryRow title="Tendances du moment" load={() => trending(20)} />
-              </Suspense>
+              <Row title="Sorties populaires du mois (Goodreads)" load={() => popularThisMonth()} min={3} />
+              <Row title="Tendances du moment" load={() => trending(20)} />
               {OL_ROWS.map((r) => (
-                <Suspense key={r.subject} fallback={<RowSkeleton title={r.title} />}>
-                  <OpenLibraryRow title={r.title} load={() => bySubject(r.subject, 20)} />
-                </Suspense>
+                <Row key={r.subject} title={r.title} load={() => bySubject(r.subject, 20)} />
               ))}
             </>
           )}

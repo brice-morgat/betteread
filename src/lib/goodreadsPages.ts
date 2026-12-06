@@ -17,6 +17,7 @@ export function classifyGoodreadsUrl(url: string): GoodreadsPageKind {
 
 /** Un appel réseau observé par l'enregistreur dans la page Goodreads (jamais d'en-têtes: ni cookie ni jeton). */
 export interface RecordedCall {
+  action?: string; // en-tête «next-action»
   method: string;
   url: string;
   body?: string;
@@ -39,6 +40,7 @@ export function redactRecording(calls: RecordedCall[]): RecordedCall[] {
     method: c.method.toUpperCase(),
     url: redactSecrets(c.url),
     body: c.body === undefined ? undefined : redactSecrets(c.body),
+    action: c.action,
     status: c.status,
     response: c.response === undefined ? undefined : redactSecrets(c.response),
   }));

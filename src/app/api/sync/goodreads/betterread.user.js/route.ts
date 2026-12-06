@@ -1,4 +1,5 @@
 import { auth } from "@/auth";
+import { publicOrigin } from "@/lib/appUrl";
 import { buildUserscript } from "@/lib/bookmarklet";
 import { currentSyncToken } from "@/lib/syncToken";
 
@@ -13,7 +14,7 @@ export async function GET(req: Request) {
   if (!token) {
     return new Response("Générez d'abord un jeton dans Réglages → Goodreads.", { status: 404 });
   }
-  return new Response(buildUserscript(new URL(req.url).origin, token), {
+  return new Response(buildUserscript(publicOrigin(req), token), {
     headers: {
       "Content-Type": "text/javascript; charset=utf-8",
       "Cache-Control": "no-store", // contient un secret

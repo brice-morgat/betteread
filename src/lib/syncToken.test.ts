@@ -81,7 +81,8 @@ describe("favori (bookmarklet)", () => {
     expect(code).toContain("https://betterread.example");
     expect(code).toContain("Bearer");
     expect(code).toContain("/api/sync/goodreads/ingest");
-    expect(code).toContain("document.documentElement.outerHTML");
+    expect(code).toContain("fetch(location.href");
+    expect(code).not.toContain("outerHTML"); // le contenu de l'onglet peut dater de son chargement
   });
 
   it("refuse de s'exécuter hors de goodreads.com", () => {
@@ -95,7 +96,7 @@ describe("favori (bookmarklet)", () => {
   });
 
   it("retire les jetons du HTML avant de l'envoyer à BetterRead (page ouverte et pages récupérées)", () => {
-    expect(code).toContain("html:C(document.documentElement.outerHTML)");
+    expect(code).toContain("html:C(await f.text())");
     expect(code).toContain("html:C(h)");
     // Même filtre que côté serveur: on l'exécute sur un extrait réaliste.
     const clean = new Function(`${code.match(/const C=[^;]+;/)![0]}; return C;`)() as (h: string) => string;
@@ -134,7 +135,7 @@ describe("script automatique (userscript)", () => {
     const core = (s: string) => s.slice(s.indexOf("const A="), s.indexOf("async function brSync")).replace(/\s+/g, "");
     expect(core(script)).toBe(core(fav));
     expect(script).toContain("if(q.url!==E)continue");
-    expect(script).toContain("html:C(document.documentElement.outerHTML)");
+    expect(script).toContain("html:C(await f.text())");
   });
 
   it("relit toute la bibliothèque seulement quand BetterRead le demande (#brsync-full), à la 1re exécution", () => {

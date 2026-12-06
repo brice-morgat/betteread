@@ -1,0 +1,25 @@
+# Rien de secret ni de personnel ne doit entrer dans l'image.
+**/.env*
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.pem
+.capture*
+backups
+sauvegardes
+
+.git
+.github
+.claude
+node_modules
+.next
+.next-*
+coverage
+out
+build
+**/*.log
+**/*.tsbuildinfo
+Dockerfile
+docker-compose*.yml
+Caddyfile
+docs

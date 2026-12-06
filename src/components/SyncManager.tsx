@@ -3,24 +3,32 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SYNC_DONE_EVENT, SYNC_PENDING_EVENT } from "@/lib/goodreadsPopup";
-import { pendingItems, QUEUE_EVENT, SYNCED_EVENT, syncNow } from "@/lib/offlineClient";
+import { discardPending, pendingItems, QUEUE_EVENT, setCurrentUser, SYNCED_EVENT, syncNow } from "@/lib/offlineClient";
+import type { QueueItem } from "@/lib/offlineQueue";
 
 /** Rejoue les écritures hors ligne dès que le réseau revient, et affiche l'état de connexion. */
-export function SyncManager() {
+export function SyncManager({ userId }: { userId: string }) {
+  // Pendant le rendu: connu avant les effets des composants qui lisent la file.
+  setCurrentUser(userId);
   const router = useRouter();
   const [online, setOnline] = useState(true);
-  const [pending, setPending] = useState(0);
+  const [items, setItems] = useState<QueueItem[]>([]);
+  const [showStuck, setShowStuck] = useState(false);
+  const [hideStuck, setHideStuck] = useState(false);
+  const pending = items.length;
+  // Non envoyées: en échec, ou retenues derrière une écriture du même livre qui l'est.
+  const waiting = new Set(items.filter((i) => i.failure === "retry").map((i) => i.ref));
+  const stuck = items.filter((i) => i.failure || waiting.has(i.ref));
   const [goodreadsUrl, setGoodreadsUrl] = useState<string | null>(null);
   const [doneNotice, setDoneNotice] = useState(false);
 
-  const refreshCount = useCallback(async () => setPending((await pendingItems()).length), []);
+  const refreshCount = useCallback(async () => setItems(await pendingItems()), []);
 
   const sync = useCallback(async () => {
     if (!navigator.onLine) return;
-    const sent = await syncNow();
+    await syncNow();
     await refreshCount();
-    if (sent > 0) router.refresh();
-  }, [refreshCount, router]);
+  }, [refreshCount]);
 
   useEffect(() => {
     setOnline(navigator.onLine);
@@ -37,7 +45,12 @@ export function SyncManager() {
     window.addEventListener("online", goOnline);
     window.addEventListener("offline", goOffline);
     window.addEventListener(QUEUE_EVENT, refreshCount);
-    window.addEventListener(SYNCED_EVENT, refreshCount);
+    // Quel que soit l'appelant de la synchro, la page reprend ce que le serveur a reçu.
+    const onSynced = () => {
+      refreshCount();
+      router.refresh();
+    };
+    window.addEventListener(SYNCED_EVENT, onSynced);
     const onGoodreads = (e: Event) => setGoodreadsUrl((e as CustomEvent<{ url: string }>).detail.url);
     const onGoodreadsDone = () => {
       setGoodreadsUrl(null);
@@ -54,14 +67,14 @@ export function SyncManager() {
       window.removeEventListener("online", goOnline);
       window.removeEventListener("offline", goOffline);
       window.removeEventListener(QUEUE_EVENT, refreshCount);
-      window.removeEventListener(SYNCED_EVENT, refreshCount);
+      window.removeEventListener(SYNCED_EVENT, onSynced);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refreshCount, sync, router]);
 
   return (
     <>
-      {(!online || pending > 0) && (
+      {(!online || pending > stuck.length) && (
         <div
           role="status"
           className="fixed inset-x-0 top-0 z-30 bg-foreground px-4 py-2 text-center text-sm text-background"
@@ -69,6 +82,47 @@ export function SyncManager() {
           {!online
             ? `Hors ligne. Vos notes sont enregistrées sur cet appareil${pending ? ` (${pending} en attente)` : ""}.`
             : `Synchronisation de ${pending} élément${pending > 1 ? "s" : ""}…`}
+        </div>
+      )}
+      {online && stuck.length > 0 && pending === stuck.length && !hideStuck && (
+        <div role="status" className="fixed inset-x-0 top-0 z-30 bg-foreground px-4 py-2 text-sm text-background">
+          <div className="flex items-center justify-center gap-3">
+            <span>
+              {stuck.length} écriture{stuck.length > 1 ? "s" : ""} non envoyée{stuck.length > 1 ? "s" : ""}, gardée
+              {stuck.length > 1 ? "s" : ""} sur cet appareil.
+            </span>
+            <button onClick={() => setShowStuck((v) => !v)} aria-expanded={showStuck} className="underline">
+              {showStuck ? "Masquer" : "Voir"}
+            </button>
+            <button onClick={() => setHideStuck(true)} aria-label="Fermer" className="opacity-70 hover:opacity-100">
+              ✕
+            </button>
+          </div>
+          {showStuck && (
+            <ul className="mx-auto mt-2 max-h-[60dvh] max-w-xl space-y-2 overflow-y-auto">
+              {stuck.map((i) => (
+                <li key={i.id} className="rounded-md border border-background/30 p-2">
+                  <p className="opacity-70">
+                    {i.kind === "note" ? "Note" : "Avis"}
+                    {typeof i.payload.rating === "number" && ` (${i.payload.rating}/5)`} ·{" "}
+                    {i.failure === "refused" ? "refusé par le serveur" : "nouvel essai plus tard"}
+                  </p>
+                  <p className="whitespace-pre-line">{String(i.payload.content ?? "")}</p>
+                  <div className="mt-1 flex gap-4">
+                    <a href={`/book/${encodeURIComponent(i.ref)}`} className="underline">
+                      Voir le livre
+                    </a>
+                    <button
+                      onClick={() => confirm("Effacer définitivement cette écriture ?") && discardPending(i.id)}
+                      className="underline"
+                    >
+                      Abandonner
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
       {doneNotice && (
