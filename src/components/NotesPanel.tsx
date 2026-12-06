@@ -122,19 +122,19 @@ export function NotesPanel({
               {n.chapter !== null && chapter === undefined && <span>· ch. {n.chapter}</span>}
               {n.page !== null && <span>· p. {n.page}</span>}
               {n.isQuote && <span className="rounded-full bg-accent/10 px-2 text-accent">citation</span>}
-              <span className="ml-auto flex gap-3">
+              <span className="ml-auto flex gap-1">
                 <button
                   onClick={() => {
                     setEditing(n.id);
                     setDraft(n.content);
                   }}
-                  className="hover:text-foreground"
+                  className="inline-flex min-h-11 items-center px-3 hover:text-foreground"
                 >
                   Modifier
                 </button>
                 <button
                   onClick={() => confirm("Supprimer cette note ?") && mutate(`/api/notes/${n.id}`, { method: "DELETE" })}
-                  className="hover:text-danger"
+                  className="inline-flex min-h-11 items-center px-3 hover:text-danger"
                 >
                   Supprimer
                 </button>
@@ -147,7 +147,7 @@ export function NotesPanel({
                   onChange={(e) => setDraft(e.target.value)}
                   rows={3}
                   aria-label="Modifier la note"
-                  className="w-full rounded-md border border-border bg-background px-2 py-1"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-base"
                 />
                 <div className="flex gap-2">
                   <button
@@ -156,11 +156,11 @@ export function NotesPanel({
                       setEditing(null);
                     }}
                     disabled={!draft.trim()}
-                    className="rounded-md bg-accent px-3 py-1 text-accent-foreground disabled:opacity-50"
+                    className="min-h-11 rounded-md bg-accent px-4 py-1 text-accent-foreground disabled:opacity-50"
                   >
                     Enregistrer
                   </button>
-                  <button onClick={() => setEditing(null)} className="rounded-md border border-border px-3 py-1">
+                  <button onClick={() => setEditing(null)} className="min-h-11 rounded-md border border-border px-4 py-1">
                     Annuler
                   </button>
                 </div>

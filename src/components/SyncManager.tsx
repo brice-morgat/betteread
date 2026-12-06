@@ -77,7 +77,7 @@ export function SyncManager({ userId }: { userId: string }) {
       {(!online || pending > stuck.length) && (
         <div
           role="status"
-          className="fixed inset-x-0 top-0 z-30 bg-foreground px-4 py-2 text-center text-sm text-background"
+          className="fixed inset-x-0 top-0 z-30 bg-foreground px-4 pb-2 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] text-center text-sm text-background"
         >
           {!online
             ? `Hors ligne. Vos notes sont enregistrées sur cet appareil${pending ? ` (${pending} en attente)` : ""}.`
@@ -85,13 +85,20 @@ export function SyncManager({ userId }: { userId: string }) {
         </div>
       )}
       {online && stuck.length > 0 && pending === stuck.length && !hideStuck && (
-        <div role="status" className="fixed inset-x-0 top-0 z-30 bg-foreground px-4 py-2 text-sm text-background">
+        <div
+          role="status"
+          className="fixed inset-x-0 top-0 z-30 bg-foreground px-4 pb-2 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] text-sm text-background"
+        >
           <div className="flex items-center justify-center gap-3">
             <span>
               {stuck.length} écriture{stuck.length > 1 ? "s" : ""} non envoyée{stuck.length > 1 ? "s" : ""}, gardée
               {stuck.length > 1 ? "s" : ""} sur cet appareil.
             </span>
-            <button onClick={() => setShowStuck((v) => !v)} aria-expanded={showStuck} className="underline">
+            <button
+              onClick={() => setShowStuck((v) => !v)}
+              aria-expanded={showStuck}
+              className="min-h-11 px-2 underline"
+            >
               {showStuck ? "Masquer" : "Voir"}
             </button>
             <button onClick={() => setHideStuck(true)} aria-label="Fermer" className="opacity-70 hover:opacity-100">
@@ -132,7 +139,7 @@ export function SyncManager({ userId }: { userId: string }) {
       {doneNotice && (
         <div
           role="status"
-          className="fixed inset-x-3 bottom-20 z-30 rounded-xl bg-foreground px-4 py-3 text-center text-sm text-background shadow-lg md:bottom-6 md:left-auto md:max-w-sm"
+          className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] z-30 rounded-xl bg-foreground px-4 py-3 text-center text-sm text-background shadow-lg md:bottom-6 md:left-auto md:max-w-sm"
         >
           Synchronisation Goodreads terminée ✓
         </div>
@@ -140,7 +147,7 @@ export function SyncManager({ userId }: { userId: string }) {
       {goodreadsUrl && (
         <div
           role="status"
-          className="fixed inset-x-3 bottom-20 z-30 flex items-center gap-3 rounded-xl bg-foreground px-4 py-3 text-sm text-background shadow-lg md:bottom-6 md:left-auto md:max-w-sm"
+          className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] z-30 flex items-center gap-3 rounded-xl bg-foreground px-4 py-3 text-sm text-background shadow-lg md:bottom-6 md:left-auto md:max-w-sm"
         >
           <span className="flex-1">Changement en attente d&apos;envoi vers Goodreads.</span>
           {/* Un vrai lien cliqué par l'utilisateur: jamais bloqué comme fenêtre surgissante. */}

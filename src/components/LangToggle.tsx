@@ -6,7 +6,7 @@ export function LangToggle({ lang }: { lang: Lang }) {
     <form action={setLang.bind(null, value)}>
       <button
         aria-pressed={lang === value}
-        className={`rounded-full px-3 py-1 text-sm ${
+        className={`min-h-11 rounded-full px-4 py-1 text-sm ${
           lang === value ? "bg-accent text-accent-foreground" : "border border-border text-muted hover:text-foreground"
         }`}
       >

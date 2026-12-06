@@ -107,7 +107,7 @@ export function ReviewEditor({
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <div role="radiogroup" aria-label="Ma note sur 5" className="flex items-center gap-1">
+      <div role="radiogroup" aria-label="Ma note sur 5" className="flex items-center">
         {[1, 2, 3, 4, 5].map((n) => (
           <button
             key={n}
@@ -116,7 +116,7 @@ export function ReviewEditor({
             aria-checked={rating !== null && Math.round(rating) === n}
             aria-label={`${n} étoile${n > 1 ? "s" : ""}`}
             onClick={() => update({ rating: rating === n ? null : n, content })} // un clic remplace un éventuel 4,75 par un entier
-            className={`text-3xl leading-none ${rating !== null && n <= Math.round(rating) ? "text-accent" : "text-border"}`}
+            className={`flex h-11 w-11 items-center justify-center text-3xl leading-none ${rating !== null && n <= Math.round(rating) ? "text-accent" : "text-border"}`}
           >
             ★
           </button>
@@ -130,12 +130,12 @@ export function ReviewEditor({
         maxLength={20000}
         placeholder="Ce que vous avez pensé du livre…"
         aria-label="Texte de l'avis"
-        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm leading-relaxed outline-none focus:border-accent"
+        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-base leading-relaxed outline-none focus:border-accent"
       />
       <div className="flex flex-wrap items-center gap-3">
         <button
           disabled={busy || (!content.trim() && rating === null && !initial)}
-          className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground disabled:opacity-50"
+          className="min-h-11 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground disabled:opacity-50"
         >
           Enregistrer mon avis
         </button>
@@ -143,7 +143,7 @@ export function ReviewEditor({
           <button
             type="button"
             onClick={insertNotes}
-            className="rounded-lg border border-border px-4 py-2 text-sm hover:border-accent"
+            className="min-h-11 rounded-lg border border-border px-4 py-2 text-sm hover:border-accent"
           >
             Insérer mes {notes.length} note{notes.length > 1 ? "s" : ""}
           </button>

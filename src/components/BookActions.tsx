@@ -38,7 +38,7 @@ export function BookActions({
               disabled={busy}
               aria-pressed={active}
               onClick={() => setStatus(active ? null : o.value)}
-              className={`px-4 py-2 text-sm ${
+              className={`min-h-11 px-4 py-2 text-sm ${
                 active ? "bg-accent text-accent-foreground" : "bg-surface hover:bg-border/50"
               }`}
             >
@@ -60,7 +60,7 @@ export function BookActions({
         <button
           onClick={() => setShowLists((s) => !s)}
           aria-expanded={showLists}
-          className="rounded-lg border border-border px-4 py-2 text-sm hover:border-accent"
+          className="min-h-11 rounded-lg border border-border px-4 py-2 text-sm hover:border-accent"
         >
           + Ajouter à une liste{state.listIds.length ? ` (${state.listIds.length})` : ""}
         </button>
@@ -70,7 +70,7 @@ export function BookActions({
             {lists.map((l) => {
               const inList = state.listIds.includes(l.id);
               return (
-                <label key={l.id} className="flex items-center gap-2 text-sm">
+                <label key={l.id} className="flex min-h-11 items-center gap-2 text-sm">
                   <input
                     type="checkbox"
                     checked={inList}
@@ -97,9 +97,9 @@ export function BookActions({
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Nouvelle liste…"
                 maxLength={60}
-                className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-sm"
+                className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-1 text-base"
               />
-              <button disabled={busy} className="rounded-md bg-accent px-3 py-1 text-sm text-accent-foreground">
+              <button disabled={busy} className="min-h-11 rounded-md bg-accent px-4 py-1 text-sm text-accent-foreground">
                 Créer
               </button>
             </form>

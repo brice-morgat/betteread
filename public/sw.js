@@ -1,10 +1,27 @@
 // Service worker BetterRead.
 // - Ressources statiques (/_next/static): cache d'abord.
-// - Pages personnelles (Mes listes, fiches livre): réseau d'abord, copie locale en secours hors ligne,
+// - Pages personnelles (Découvrir, Mes listes, Réglages, fiches livre): réseau d'abord, copie locale en secours hors ligne,
 //   pour pouvoir relire et écrire ses notes sans connexion.
 // - Le cache des pages est vidé dès qu'on atteint /login (déconnexion): il contient des données personnelles.
 const STATIC = "betterread-static-v1";
-const PAGES = "betterread-pages-v1";
+const PAGES = "betterread-pages-v2";
+
+// Page de secours hors ligne (habillée, sans dépendance: couleurs via le thème système).
+const OFFLINE_HTML = `<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hors ligne - BetterRead</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;background:#faf8f5;color:#1c1917}
+@media (prefers-color-scheme:dark){body{background:#0f0e0d;color:#f5f2ee}}
+h1{font-family:ui-serif,Georgia,serif;font-size:1.5rem;margin:0}
+p{margin:0;max-width:22rem;opacity:.75;line-height:1.5}
+a{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:12px;background:#b4532a;color:#fff;text-decoration:none;font-weight:600}
+</style></head><body>
+<h1>Vous êtes hors ligne</h1>
+<p>Cette page n'est pas encore enregistrée sur l'appareil. Ouvrez-la une fois avec du réseau pour la retrouver ici.</p>
+<a href="/lists">Mes listes</a>
+</body></html>`;
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -19,7 +36,11 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-const isCacheablePage = (url) => url.pathname === "/lists" || url.pathname.startsWith("/book/");
+const isCacheablePage = (url) =>
+  url.pathname === "/" ||
+  url.pathname === "/lists" ||
+  url.pathname === "/settings" ||
+  url.pathname.startsWith("/book/");
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -62,9 +83,9 @@ self.addEventListener("fetch", (event) => {
           caches.match(request).then(
             (hit) =>
               hit ||
-              new Response("Cette page n'est pas disponible hors ligne. Ouvrez-la une fois avec du réseau.", {
+              new Response(OFFLINE_HTML, {
                 status: 503,
-                headers: { "Content-Type": "text/plain; charset=utf-8" },
+                headers: { "Content-Type": "text/html; charset=utf-8" },
               }),
           ),
         ),

@@ -5,7 +5,7 @@ export async function GET(
   { params }: { params: Promise<{ size: string }> },
 ) {
   const { size } = await params;
-  const px = size === "192" ? 192 : 512;
+  const px = size === "180" ? 180 : size === "192" ? 192 : 512;
   return new ImageResponse(
     (
       <div

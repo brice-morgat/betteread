@@ -37,10 +37,11 @@
     ".next-test-chapters/types/**/*.ts",
     ".next-test-goals/types/**/*.ts",
     ".next-test-themes/types/**/*.ts",
+    ".next-test-titres/types/**/*.ts",
     ".next-test/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".next-test-titres/types/**/*.ts"
+    ".next-impl-mobile0/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

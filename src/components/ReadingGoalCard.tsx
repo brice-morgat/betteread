@@ -86,13 +86,13 @@ export function ReadingGoalCard({ progress, year, compact, maxYear, minYear = 20
           step={1}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          className="w-28 rounded-lg border border-border bg-background px-3 py-2 text-base outline-none focus:border-accent"
+          className="min-h-11 w-28 rounded-lg border border-border bg-background px-3 py-2 text-base outline-none focus:border-accent"
         />
       </div>
       <button
         type="submit"
         disabled={pending}
-        className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground disabled:opacity-60"
+        className="min-h-11 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground disabled:opacity-60"
       >
         {progress ? "Enregistrer" : "Définir l'objectif"}
       </button>
@@ -103,7 +103,7 @@ export function ReadingGoalCard({ progress, year, compact, maxYear, minYear = 20
             setEditing(false);
             setError("");
           }}
-          className="rounded-lg border border-border px-4 py-2 text-sm"
+          className="min-h-11 rounded-lg border border-border px-4 py-2 text-sm"
         >
           Annuler
         </button>
@@ -111,7 +111,7 @@ export function ReadingGoalCard({ progress, year, compact, maxYear, minYear = 20
     </form>
   );
 
-  const yearLink = "rounded-lg border border-border px-3 py-1 text-sm";
+  const yearLink = "inline-flex min-h-11 items-center rounded-lg border border-border px-3 py-1 text-sm";
   const nav = (
     <nav aria-label="Année de l'objectif" className="flex gap-2">
       {year > minYear && (

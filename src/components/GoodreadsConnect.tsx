@@ -145,9 +145,9 @@ function Account({ id, confirmed }: { id: string | null; confirmed: boolean }) {
               onChange={(e) => setValue(e.target.value)}
               aria-label="Adresse de votre profil Goodreads"
               placeholder="Adresse de votre profil Goodreads"
-              className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-1.5"
+              className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-base"
             />
-            <button disabled={busy || !value.trim()} className="rounded-lg border border-border px-3 py-1.5 disabled:opacity-50">
+            <button disabled={busy || !value.trim()} className="min-h-11 rounded-lg border border-border px-3 py-1.5 disabled:opacity-50">
               Enregistrer
             </button>
           </form>

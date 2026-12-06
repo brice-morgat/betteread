@@ -66,7 +66,8 @@ export function ProgressControl({
               max={pageCount}
               value={page}
               onChange={(e) => onPage(Number(e.target.value))}
-              className="w-20 rounded-md border border-border bg-surface px-2 py-1 text-foreground"
+              inputMode="numeric"
+              className="min-h-11 w-20 rounded-md border border-border bg-surface px-2 py-1 text-base text-foreground"
             />
             / {pageCount}
           </label>
@@ -75,7 +76,7 @@ export function ProgressControl({
         )}
         <button
           onClick={onFinish}
-          className="ml-auto rounded-md border border-border px-3 py-1 hover:border-accent hover:text-accent"
+          className="ml-auto min-h-11 rounded-md border border-border px-4 py-1 hover:border-accent hover:text-accent"
         >
           Terminé ✓
         </button>

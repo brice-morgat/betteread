@@ -6,6 +6,7 @@ import { THEME_COLOR_HEX, getAccent, getTheme } from "@/lib/theme";
 export const metadata: Metadata = {
   title: "BetterRead",
   description: "Découvrez, suivez et critiquez vos lectures.",
+  icons: { apple: "/icons/180" },
   appleWebApp: { capable: true, title: "BetterRead", statusBarStyle: "default" },
 };
 
@@ -21,6 +22,7 @@ export async function generateViewport(): Promise<Viewport> {
         : THEME_COLOR_HEX[theme],
     width: "device-width",
     initialScale: 1,
+    viewportFit: "cover",
   };
 }
 

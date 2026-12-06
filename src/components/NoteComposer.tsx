@@ -65,7 +65,7 @@ export function NoteComposer({
         autoFocus={autoFocus}
         placeholder={isQuote ? "Recopiez la citation…" : "Une idée, une réaction, un passage marquant…"}
         aria-label="Contenu de la note"
-        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-accent"
+        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-base outline-none focus:border-accent"
       />
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-2 text-muted">
@@ -75,7 +75,8 @@ export function NoteComposer({
             min={0}
             value={page}
             onChange={(e) => setPage(e.target.value)}
-            className="w-20 rounded-md border border-border bg-surface px-2 py-1 text-foreground"
+            inputMode="numeric"
+            className="min-h-11 w-20 rounded-md border border-border bg-surface px-2 py-1 text-base text-foreground"
           />
         </label>
         {chapter == null && chapterTotal != null && (
@@ -88,17 +89,17 @@ export function NoteComposer({
               max={chapterTotal}
               value={chapterField}
               onChange={(e) => setChapterField(e.target.value)}
-              className="w-16 rounded-md border border-border bg-surface px-2 py-1 text-foreground"
+              className="min-h-11 w-16 rounded-md border border-border bg-surface px-2 py-1 text-base text-foreground"
             />
           </label>
         )}
-        <label className="flex items-center gap-2 text-muted">
+        <label className="flex min-h-11 items-center gap-2 text-muted">
           <input type="checkbox" checked={isQuote} onChange={(e) => setIsQuote(e.target.checked)} />
           Citation
         </label>
         <button
           disabled={busy || !content.trim()}
-          className="ml-auto rounded-lg bg-accent px-4 py-1.5 font-medium text-accent-foreground disabled:opacity-50"
+          className="ml-auto min-h-11 rounded-lg bg-accent px-4 py-1.5 font-medium text-accent-foreground disabled:opacity-50"
         >
           Ajouter la note
         </button>

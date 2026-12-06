@@ -22,6 +22,8 @@ const config: Config = {
       },
     },
   },
+  // hover: seulement pour les pointeurs qui survolent (évite le survol « collant » sur iPhone).
+  future: { hoverOnlyWhenSupported: true },
   plugins: [],
 };
 
