@@ -5,7 +5,7 @@ import { ReadingTimer } from "@/components/ReadingTimer";
 import { db } from "@/lib/db";
 import { currentYear } from "@/lib/goals";
 import { readCountsForYear } from "@/lib/goalsDb";
-import { dailyTotals, dayKey, durationLabel, levelFromXp, periodBounds, shiftDay } from "@/lib/readingTime";
+import { dailyTotals, dayKey, durationLabel, levelFromXp, periodBounds, readingBreakdown, shiftDay } from "@/lib/readingTime";
 import { addChallenge, archiveChallenge, toggleGame } from "./actions";
 
 const button = "inline-flex min-h-11 items-center justify-center rounded-full border border-border px-4 text-sm font-medium";
@@ -56,6 +56,7 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{p
   const period = query === "day" || query === "month" ? query : "week";
   const today = dayKey(new Date()), range = periodBounds(today,period);
   const totals = dailyTotals(rows);
+  const breakdown = readingBreakdown(rows, range);
   const seconds = (start: string, end: string) => [...totals].reduce((sum,[day,d]) => sum + (day >= start && day <= end ? d.seconds : 0), 0);
   const xp = [...totals.values()].reduce((sum,d) => sum + d.xp,0);
   const days = [];
@@ -69,6 +70,21 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{p
         <Link key={v} href={"/stats?periode="+v} aria-current={period === v ? "page" : undefined} className={"inline-flex min-h-11 items-center rounded-xl px-3 text-sm " + (period === v ? "bg-surface font-semibold shadow-sm" : "text-muted")}>{label}</Link>)}</nav></div>
       <p className="my-4 font-serif text-5xl">{durationLabel(seconds(range.start,range.end))}</p>
       {days.length > 1 && <div className="flex h-14 items-end gap-1" role="img" aria-label={days.filter(d=>d.seconds).map(d=>d.day+" : "+durationLabel(d.seconds)).join(", ") || "Aucune séance sur la période"}>{days.map(d=><div key={d.day} className={"flex-1 rounded-t "+(d.seconds ? "bg-accent" : "bg-border")} style={{height: Math.max(4,d.seconds/max*100)+"%"}} />)}</div>}
+      <div className="mt-5 border-t border-border pt-4">
+        <h3 className="text-sm font-semibold">Détail des lectures</h3>
+        {breakdown.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">Aucune lecture sur cette période.</p>
+        ) : (
+          <ul className="mt-1 divide-y divide-border">
+            {breakdown.map(({ bookId, title, seconds }) => (
+              <li key={bookId ?? "lecture-libre"} className="flex items-baseline justify-between gap-4 py-2.5 text-sm">
+                <span className="min-w-0 break-words font-medium">{title}</span>
+                <span className="shrink-0 tabular-nums text-muted">{seconds < 60 ? `${seconds} s` : durationLabel(seconds)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
     <ReadingTimer userId={userId} books={library}/>
     <section className={panel}><h2 className="font-serif text-2xl">Mes défis</h2>

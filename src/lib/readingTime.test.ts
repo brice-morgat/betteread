@@ -1,5 +1,5 @@
 ﻿import { describe, expect, it } from "vitest";
-import { dailyTotals, levelFromXp, periodBounds, splitDays, trimOverlap } from "./readingTime";
+import { dailyTotals, levelFromXp, periodBounds, readingBreakdown, splitDays, trimOverlap } from "./readingTime";
 
 const row = (minute: number, duration: number) => ({ startedAt: new Date(minute * 60000), durationSec: duration * 60 });
 describe("Séances de lecture", () => {
@@ -22,5 +22,18 @@ describe("Séances de lecture", () => {
   it("calcule les périodes et les seuils de niveau", () => {
     expect(periodBounds("2027-01-01", "week")).toEqual({ start: "2026-12-28", end: "2027-01-03" });
     expect([0, 99, 100, 280].map(levelFromXp)).toEqual([1,1,2,3]);
+  });
+  it("cumule par livre et isole la lecture libre sur les jours de la période", () => {
+    const book = { bookId: "roman", book: { title: "Dune" } };
+    const rows = [
+      { ...book, startedAt: new Date("2026-03-29T21:59:30Z"), durationSec: 90 },
+      { ...book, startedAt: new Date("2026-03-30T08:00:00Z"), durationSec: 180 },
+      { bookId: null, book: null, startedAt: new Date("2026-03-30T09:00:00Z"), durationSec: 120 },
+      { ...book, startedAt: new Date("2026-03-31T08:00:00Z"), durationSec: 240 },
+    ];
+    expect(readingBreakdown(rows, { start: "2026-03-30", end: "2026-03-30" })).toEqual([
+      { bookId: "roman", title: "Dune", seconds: 240 },
+      { bookId: null, title: "Lecture libre", seconds: 120 },
+    ]);
   });
 });

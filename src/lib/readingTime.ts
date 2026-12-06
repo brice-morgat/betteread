@@ -19,6 +19,7 @@ export function periodBounds(day: string, period: Period) {
   return { start, end: shiftDay(start, 6) };
 }
 type Interval = { startedAt: Date; durationSec: number };
+const MAX_DAILY_SECONDS = 16 * 3600;
 export function trimOverlap(candidate: Interval, existing: Interval[]): Interval | null {
   let cursor = candidate.startedAt.getTime();
   const end = cursor + candidate.durationSec * 1000;
@@ -51,7 +52,7 @@ export function dailyTotals(rows: (Interval & { source: string; createdAt: Date 
     const recent = +row.createdAt - +row.startedAt <= 7 * 86400000;
     for (const { day, seconds } of splitDays(row)) {
       const total = days.get(day) ?? { seconds: 0, timer: 0, manual: 0, xp: 0 };
-      total.seconds = Math.min(57600, total.seconds + seconds);
+      total.seconds = Math.min(MAX_DAILY_SECONDS, total.seconds + seconds);
       if (recent) {
         if (row.source === "timer") total.timer += seconds;
         if (row.source === "manual") total.manual = Math.min(10800, total.manual + seconds);
@@ -62,6 +63,31 @@ export function dailyTotals(rows: (Interval & { source: string; createdAt: Date 
   }
   return days;
 }
+
+export function readingBreakdown(
+  rows: (Interval & { bookId: string | null; book: { title: string } | null })[],
+  range: { start: string; end: string },
+) {
+  const countedByDay = new Map<string, number>();
+  const countedByBook = new Map<string | null, { bookId: string | null; title: string; seconds: number }>();
+  for (const row of rows) {
+    let secondsInRange = 0;
+    for (const { day, seconds } of splitDays(row)) {
+      if (day < range.start || day > range.end) continue;
+      const alreadyCounted = countedByDay.get(day) ?? 0;
+      const counted = Math.min(seconds, MAX_DAILY_SECONDS - alreadyCounted);
+      countedByDay.set(day, alreadyCounted + counted);
+      secondsInRange += counted;
+    }
+    if (secondsInRange === 0) continue;
+    const bookId = row.bookId;
+    const entry = countedByBook.get(bookId) ?? { bookId, title: row.book?.title ?? "Lecture libre", seconds: 0 };
+    entry.seconds += secondsInRange;
+    countedByBook.set(bookId, entry);
+  }
+  return [...countedByBook.values()].sort((a, b) => b.seconds - a.seconds || a.title.localeCompare(b.title, "fr"));
+}
+
 export function levelFromXp(xp: number) {
   let level = 1;
   while (40 * level ** 2 + 60 * level <= xp) level++;
