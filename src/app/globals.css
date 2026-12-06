@@ -121,3 +121,35 @@ textarea {
     scroll-behavior: auto !important;
   }
 }
+
+/* Cadre de navigation (lot 1): animation d'ouverture des feuilles (coupée par prefers-reduced-motion plus haut). */
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes sheet-fade {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.sheet-panel {
+  animation: sheet-up 200ms ease-out;
+  transition: transform 150ms ease-out;
+}
+
+@media (min-width: 768px) {
+  .sheet-panel {
+    animation: sheet-fade 150ms ease-out;
+  }
+}
