@@ -21,10 +21,11 @@ export const MAX_PHONE_TABS = 5;
 export const NAV_ITEMS: readonly NavItem[] = [
   { id: "discover", href: "/", label: "Découvrir", icon: "discover", match: { exact: ["/"] }, phone: true, enabled: true },
   // Pas de route /reading pour l'instant: raccourci vers la section «En cours» de Mes listes (jamais actif, c'est Mes listes qui l'est).
-  { id: "reading", href: "/lists#en-cours", label: "En cours", icon: "reading", match: {}, phone: true, enabled: true },
+  // Hors barre basse depuis l'arrivée du Fil (cinq onglets au plus); reste dans le rail et la barre latérale.
+  { id: "reading", href: "/lists#en-cours", label: "En cours", icon: "reading", match: {}, phone: false, enabled: true },
   { id: "lists", href: "/lists", label: "Mes listes", icon: "lists", match: { prefix: ["/lists"] }, phone: true, enabled: true },
-  // Lot social: onglet Fil avec pastille de non-lus (badges.feed).
-  { id: "feed", href: "/feed", label: "Fil", icon: "feed", match: { prefix: ["/feed"] }, phone: true, enabled: false },
+  // Lot social: onglet Fil (activité des amis + notifications) avec pastille de non-lus (badges.feed).
+  { id: "feed", href: "/feed", label: "Fil", icon: "feed", match: { prefix: ["/feed"] }, phone: true, enabled: true },
   { id: "stats", href: "/stats", label: "Progrès", icon: "stats", match: { prefix: ["/stats", "/ranking"] }, phone: true, enabled: true },
   { id: "settings", href: "/settings", label: "Réglages", icon: "profile", match: { prefix: ["/settings", "/profile"] }, phone: true, enabled: true },
 ];

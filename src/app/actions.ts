@@ -12,6 +12,7 @@ import { forgetSession, hasSession } from "@/lib/goodreadsSession";
 import { currentYear } from "@/lib/goals";
 import { deleteGoal, setGoal } from "@/lib/goalsDb";
 import { goalInput } from "@/lib/schemas";
+import { checkGoalReached } from "@/lib/social/activity";
 import { dismissConflict, dismissOp, retryOp, saveGoodreadsAccount } from "@/lib/syncState";
 
 export async function setLang(lang: "fr" | "all") {
@@ -97,6 +98,8 @@ export async function saveReadingGoal(input: unknown): Promise<{ error?: string 
   }
   if (parsed.data.year > currentYear() + 1) return { error: "Cette année est trop lointaine." };
   await setGoal(userId, parsed.data);
+  // Cible déjà atteinte (ex. objectif abaissé): événement « objectif atteint », une fois par année.
+  await checkGoalReached(userId).catch((e) => console.error("activité", e));
   revalidatePath("/lists");
   revalidatePath("/");
   return {};

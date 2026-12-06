@@ -11,12 +11,15 @@ export function CollapsibleSection({
   title,
   children,
   defaultOpen = true,
+  revealPrefix,
   className = "mt-10 max-w-prose scroll-mt-[calc(var(--safe-t)+4rem)]",
 }: {
   id?: string;
   title: string;
   children: ReactNode;
   defaultOpen?: boolean;
+  /** Une ancre qui commence par ce préfixe (ex. « chapitre- ») rouvre aussi la section. */
+  revealPrefix?: string;
   className?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -25,7 +28,8 @@ export function CollapsibleSection({
   useEffect(() => {
     if (!id) return;
     const reveal = () => {
-      if (window.location.hash === `#${id}`) setOpen(true);
+      const hash = window.location.hash;
+      if (hash === `#${id}` || (revealPrefix && hash.startsWith(`#${revealPrefix}`))) setOpen(true);
     };
     try {
       const saved = sessionStorage.getItem(`br:section:${location.pathname}:${id}`);
@@ -34,7 +38,7 @@ export function CollapsibleSection({
     reveal();
     window.addEventListener("hashchange", reveal);
     return () => window.removeEventListener("hashchange", reveal);
-  }, [id]);
+  }, [id, revealPrefix]);
 
   return (
     <section id={id} className={className}>

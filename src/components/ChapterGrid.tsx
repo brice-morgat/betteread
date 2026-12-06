@@ -30,7 +30,7 @@ export function ChapterGrid({
   currentPage?: number | null;
   /** Fiche du livre (liens «…», «Voir la fiche», réglage des chapitres). */
   href?: string;
-  /** Messages non lus par chapitre (branché plus tard avec le social). */
+  /** Messages non lus par chapitre (discussions des amis; chapitres lus seulement). */
   unread?: Record<number, number>;
   /** Chapitre ouvert, quand le parent le gère (un seul panneau pour plusieurs livres). */
   selected?: number | null;
@@ -148,6 +148,7 @@ export function ChapterGrid({
             onToggleRead={() => setRead(selected, !view.read.has(selected))}
             onNext={(c) => select(c)}
             onNotesChange={refresh}
+            unread={unread?.[selected] ?? 0}
           />
           {href && (
             <Link href={href} className="inline-block text-sm text-accent hover:underline">

@@ -2,9 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import type { NoteDTO } from "@/lib/schemas";
+import { DiscussionSection } from "./DiscussionSection";
 import { NotesPanel } from "./NotesPanel";
 
-/** Panneau d'un chapitre: lu / non lu, chapitre suivant, notes du chapitre et saisie d'une note. */
+/** Panneau d'un chapitre: lu / non lu, chapitre suivant, notes du chapitre, saisie d'une note et discussion. */
 export function ChapterPanel({
   bookRef,
   chapter,
@@ -18,6 +19,7 @@ export function ChapterPanel({
   onToggleRead,
   onNext,
   onNotesChange,
+  unread = 0,
 }: {
   bookRef: string;
   chapter: number;
@@ -33,6 +35,8 @@ export function ChapterPanel({
   onToggleRead: () => void;
   onNext: (chapter: number) => void;
   onNotesChange: () => void;
+  /** Messages non lus de la discussion de ce chapitre (calculés côté serveur, chapitre lu seulement). */
+  unread?: number;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), [chapter]);
@@ -74,6 +78,7 @@ export function ChapterPanel({
         chapter={chapter}
         onChange={onNotesChange}
       />
+      <DiscussionSection key={`d${chapter}`} bookRef={bookRef} chapter={chapter} chapterName={chapterName} read={read} unread={unread} />
     </div>
   );
 }

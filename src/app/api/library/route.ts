@@ -17,6 +17,7 @@ import { serverSync } from "@/lib/goodreadsServerSync";
 import { hasSession } from "@/lib/goodreadsSession";
 import { ProviderUnavailableError } from "@/lib/providers/http";
 import { applyProgress } from "@/lib/progressSync";
+import { onStatusChanged } from "@/lib/social/activity";
 import { enqueueShelve, syncPageFor } from "@/lib/syncOps";
 
 const ref = z.string().min(3).max(120);
@@ -77,9 +78,14 @@ export async function POST(req: Request) {
       case "status":
         await setStatus(userId, bookId!, a.status);
         await queueShelve(a.status);
+        // Fil d'activité: action de l'utilisateur seulement (la synchro et l'import n'appellent jamais ce point).
+        await onStatusChanged(userId, bookId!, a.status).catch((e) => console.error("activité", e));
         break;
       case "progress": {
+        const before = (await getState(userId, bookId!)).status;
         const pushed = await applyProgress(userId, bookId!, { currentPage: a.currentPage, percent: a.percent });
+        if (before !== "reading" && before !== "read")
+          await onStatusChanged(userId, bookId!, "reading").catch((e) => console.error("activité", e));
         if (pushed.pushByServer) pushByServer = true;
         if (pushed.sync) sync = pushed.sync;
         break;

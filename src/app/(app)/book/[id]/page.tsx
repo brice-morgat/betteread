@@ -15,9 +15,13 @@ import { ChapterList } from "@/components/ChapterList";
 import { ChapterRecap } from "@/components/ChapterRecap";
 import { NotesPanel } from "@/components/NotesPanel";
 import { ReviewEditor } from "@/components/ReviewEditor";
+import { SharedReviews } from "@/components/SharedReviews";
+import { SharedReviewThread } from "@/components/SharedReviewThread";
+import { reviewSectionData } from "@/lib/social/reviews";
 import { customLists, getStateForMerged } from "@/lib/library";
 import { buildRecap } from "@/lib/chapterRecap";
 import { EMPTY_CHAPTERS, getChapterState } from "@/lib/chapters";
+import { getChapterUnread } from "@/lib/social/discussions";
 import { getReview, listNotes } from "@/lib/notes";
 import { loadBook } from "@/lib/bookFallback";
 import { listTags } from "@/lib/bookTags";
@@ -57,11 +61,18 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
     : [[], null, EMPTY_CHAPTERS];
   // Chapitres: dès qu'on lit (ou a lu) le livre, ou si le nombre est déjà défini.
   const showChapters = !!library.bookId && (library.status === "reading" || library.status === "read" || chapters.total !== null);
+  // Pastilles des discussions: chapitres lus seulement (filtré côté serveur).
+  const chapterUnread = showChapters && library.bookId ? await getChapterUnread(userId, library.bookId) : {};
   // Récap: livre terminé et au moins une note rattachée à un chapitre; sinon la section n'existe pas.
   const recap = library.status === "read" ? buildRecap(notes, chapters.total, chapters.titles) : null;
   const goodreadsUrl = await goodreadsReviewUrl(library.bookId, book);
   const lang = await getLang();
   const personalTropes = library.bookId ? await listTags(userId, library.bookId) : [];
+  // Avis: partage, avis des amis, réponses reçues, condensé de fin de livre.
+  const reviewSocial = library.bookId
+    ? await reviewSectionData(userId, library.bookId, library.status === "read", notes, chapters.titles)
+    : null;
+  const ownThread = !!reviewSocial?.mine && (reviewSocial.share.visibility === "friends" || reviewSocial.mine.commentCount > 0);
   const detectedTropes = detectTropes({
     title: book.title,
     authors: book.authors,
@@ -98,13 +109,14 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
           </CollapsibleSection>
 
           {showChapters && (
-            <CollapsibleSection id="chapitres" title="Tous les chapitres">
+            <CollapsibleSection id="chapitres" title="Tous les chapitres" revealPrefix="chapitre-">
               <ChapterList
                 bookRef={book.id}
                 initial={chapters}
                 notes={notes}
                 status={library.status}
                 currentPage={library.progress?.currentPage}
+                unread={chapterUnread}
               />
             </CollapsibleSection>
           )}
@@ -133,8 +145,34 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
                 </p>
               )}
               <EditorSheet title={review ? "Modifier mon avis" : "Rédiger mon avis"}>
-              <ReviewEditor bookRef={book.id} initial={review} notes={notes} goodreadsUrl={goodreadsUrl} />
+              <ReviewEditor
+                bookRef={book.id}
+                initial={review}
+                notes={notes}
+                goodreadsUrl={goodreadsUrl}
+                share={reviewSocial?.share}
+                condense={reviewSocial?.condense}
+              />
               </EditorSheet>
+            </CollapsibleSection>
+          )}
+
+          {/* Ancre #avis-amis: cible des notifications (partage d'un ami, réponse à mon avis). */}
+          {reviewSocial && (reviewSocial.friends.items.length > 0 || ownThread) && (
+            <CollapsibleSection id="avis-amis" title="Avis de mes amis">
+              {ownThread && reviewSocial.mine && (
+                <div className="mb-6">
+                  <h3 className="text-sm font-medium text-muted">
+                    Réponses à mon avis{reviewSocial.share.visibility === "friends" ? "" : " (avis privé: réponses masquées pour mes amis)"}
+                  </h3>
+                  <SharedReviewThread
+                    reviewId={reviewSocial.mine.id}
+                    initialCount={reviewSocial.mine.commentCount}
+                    canReply={reviewSocial.share.visibility === "friends"}
+                  />
+                </div>
+              )}
+              {reviewSocial.friends.items.length > 0 && <SharedReviews bookRef={book.id} initial={reviewSocial.friends} />}
             </CollapsibleSection>
           )}
           </div>

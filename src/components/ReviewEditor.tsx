@@ -4,6 +4,10 @@ import { MessageField } from "./MessageField";
 import { useEffect, useState } from "react";
 import { currentUser, saveReview } from "@/lib/offlineClient";
 import type { NoteDTO, ReviewDTO } from "@/lib/schemas";
+import type { CondenseInput } from "@/lib/condense";
+import type { ShareState } from "@/lib/social/reviews";
+import { CondenseSheet } from "./CondenseSheet";
+import { SharedReviewShare } from "./SharedReviewShare";
 
 const draftKey = (ref: string) => `br:draft:review:${currentUser()}:${ref}`;
 const legacyKey = (ref: string) => `br:draft:review:${ref}`;
@@ -16,12 +20,19 @@ export function ReviewEditor({
   initial,
   notes,
   goodreadsUrl,
+  share = null,
+  condense = null,
 }: {
   bookRef: string;
   initial: ReviewDTO | null;
   notes: NoteDTO[];
   goodreadsUrl: string;
+  /** Bloc « Partage » (lot 2); absent: pas de partage proposé. */
+  share?: ShareState | null;
+  /** Matériaux du condensé de fin de livre (lot 5); absent: pas de bouton « Préparer mon avis ». */
+  condense?: CondenseInput | null;
 }) {
+  const [condenseOpen, setCondenseOpen] = useState(false);
   const [rating, setRating] = useState<number | null>(initial?.rating ?? null);
   const [content, setContent] = useState(initial?.content ?? "");
   const [status, setStatus] = useState<"idle" | "saved" | "queued" | "draft">("idle");
@@ -86,9 +97,13 @@ export function ReviewEditor({
       .join("\n\n");
   }
 
-  function insertNotes() {
-    const text = notesText();
+  /** Ajoute à la suite du texte actuel: jamais d'écrasement. */
+  function append(text: string) {
     update({ rating, content: content ? `${content}\n\n${text}` : text });
+  }
+
+  function insertNotes() {
+    append(notesText());
   }
 
   async function submit(e: React.FormEvent) {
@@ -149,6 +164,16 @@ export function ReviewEditor({
             Insérer mes {notes.length} note{notes.length > 1 ? "s" : ""}
           </button>
         )}
+        {condense && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setCondenseOpen(true)}
+            className="min-h-11 rounded-lg border border-border px-4 py-2 text-sm hover:border-accent"
+          >
+            Préparer mon avis
+          </button>
+        )}
         <span role="status" className="text-sm text-muted">
           {status === "saved" && "Avis enregistré."}
           {status === "queued" && "Hors ligne: avis gardé sur l'appareil, envoi au retour du réseau."}
@@ -188,6 +213,21 @@ export function ReviewEditor({
         <p role="alert" className="text-sm text-danger">
           {error}
         </p>
+      )}
+      {share && (
+        <SharedReviewShare bookRef={bookRef} initial={share} saved={status === "saved" && (!!content.trim() || rating !== null)} />
+      )}
+      {condense && (
+        <CondenseSheet
+          open={condenseOpen}
+          onClose={() => setCondenseOpen(false)}
+          input={condense}
+          onInsert={(text) => {
+            append(text);
+            setCondenseOpen(false);
+          }}
+          onRating={(r) => update({ rating: r, content })}
+        />
       )}
     </form>
   );

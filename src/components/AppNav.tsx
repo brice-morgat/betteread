@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Sheet } from "@/components/Sheet";
 import { UnreadBadge } from "@/components/UnreadBadge";
+import { useSocialPulse } from "@/components/social/useSocialPulse";
 import { badgeFor, isNavActive, splitPhoneTabs, type NavIcon, type NavItem } from "@/lib/navItems";
 import { useVisualViewport } from "@/lib/useVisualViewport";
 
@@ -76,12 +77,15 @@ function Icon({ name, active }: { name: NavIcon | "more"; active: boolean }) {
 
 type Props = {
   items: NavItem[];
-  /** Pastilles par id d'item (ex. { feed: 3 }): à brancher sur UnreadBadge quand le social existe. */
+  /** Pastilles par id d'item (ex. { feed: 3 }). `feed` est ensuite tenu à jour par le sondage léger. */
   badges?: Record<string, number>;
 };
 
-export function AppNav({ items, badges }: Props) {
+export function AppNav({ items, badges: initialBadges }: Props) {
   const pathname = usePathname();
+  const hasFeed = items.some((i) => i.id === "feed");
+  const feed = useSocialPulse(initialBadges?.feed ?? 0, hasFeed);
+  const badges = hasFeed ? { ...initialBadges, feed } : initialBadges;
   const { keyboardOpen } = useVisualViewport();
   const [moreOpen, setMoreOpen] = useState(false);
   const { tabs, overflow } = splitPhoneTabs(items);

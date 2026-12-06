@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { chapterTitle, isLocked, visibleReadCount, type ChapterStateDTO } from "@/lib/chaptersCore";
 import { requestGoodreadsSync } from "@/lib/goodreadsPopup";
@@ -29,7 +29,7 @@ export function ChapterList({
   notes: NoteDTO[];
   status: Status | null;
   currentPage?: number | null;
-  /** Messages non lus par chapitre (branché plus tard avec le social). */
+  /** Messages non lus par chapitre (discussions des amis; chapitres lus seulement). */
   unread?: Record<number, number>;
 }) {
   const router = useRouter();
@@ -39,6 +39,23 @@ export function ChapterList({
   const [finishError, setFinishError] = useState<string | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const total = state.total;
+
+  // Ancre `#chapitre-N` (liens des notifications): ouvre le panneau du chapitre N s'il n'est pas verrouillé.
+  const readKey = [...view.read].join(",");
+  useEffect(() => {
+    const openFromHash = () => {
+      const m = /^#chapitre-(\d+)$/.exec(window.location.hash);
+      const c = m ? Number(m[1]) : 0;
+      if (total === null || c < 1 || c > total || isLocked(readKey ? readKey.split(",").map(Number) : [], total, c)) return;
+      container.current?.querySelector<HTMLElement>(`[data-chapter="${c}"]`)?.scrollIntoView({ block: "center" });
+      setSelected(c);
+      // Ancre consommée: un changement ultérieur (chapitre marqué lu) ne rouvre pas le panneau.
+      history.replaceState(history.state, "", window.location.pathname + window.location.search);
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, [total, readKey]);
 
   if (total === null) {
     return (
@@ -138,6 +155,7 @@ export function ChapterList({
           onToggleRead={() => setRead(selected, !view.read.has(selected))}
           onNext={(n) => setSelected(n)}
           onNotesChange={refresh}
+          unread={unread?.[selected] ?? 0}
         />
         </Sheet>
       )}
