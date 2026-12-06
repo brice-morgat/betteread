@@ -101,7 +101,14 @@ async function main() {
   await db.readingNote.create({ data: { userId: user.id, bookId: readBook, content: "« Stat rosa pristina nomine, nomina nuda tenemus. »", isQuote: true, page: 599 } });
   await db.readingGoal.create({ data: { userId: user.id, year: 2026, target: 20 } });
 
-  console.log(JSON.stringify({ email: EMAIL, password: PASSWORD, ids: { chapters: chBook, read: readBook } }));
+  const [chapterEdition, readEdition] = await Promise.all([chBook, readBook].map((id) =>
+    db.book.findUniqueOrThrow({ where: { id }, select: { isbn13: true } }),
+  ));
+  console.log(JSON.stringify({
+    email: EMAIL,
+    password: PASSWORD,
+    ids: { chapters: `isbn_${chapterEdition.isbn13}`, read: `isbn_${readEdition.isbn13}` },
+  }));
 }
 
 main().finally(() => db.$disconnect());

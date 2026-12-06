@@ -216,6 +216,7 @@ async function main() {
           const resp = await page.goto(BASE + pg.path, { waitUntil: "domcontentloaded", timeout: 30_000 });
           if (new URL(page.url()).pathname !== pg.path) throw new Error("Page redirigée vers " + page.url());
           if (resp && resp.status() >= 400) events.push(`PAGE http ${resp.status()}`);
+          await page.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 10_000 });
           await page.screenshot({ path: path.join(OUT, `${base}.png`), timeout: 15_000 });
           await page.screenshot({ path: path.join(OUT, `${base}__full.png`), fullPage: true, timeout: 15_000 });
           const checks = await page.evaluate(pageChecks, { touch });
