@@ -1,6 +1,7 @@
 ﻿import Link from "next/link";
 import { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
+import { DeleteReadingSession } from "@/components/DeleteReadingSession";
 import { ReadingTimer } from "@/components/ReadingTimer";
 import { db } from "@/lib/db";
 import { currentYear } from "@/lib/goals";
@@ -10,6 +11,7 @@ import { addChallenge, archiveChallenge, toggleGame } from "./actions";
 
 const button = "inline-flex min-h-11 items-center justify-center rounded-full border border-border px-4 text-sm font-medium";
 const panel = "rounded-3xl border border-border bg-surface p-5 sm:p-7";
+const SESSIONS_PER_PAGE = 10;
 
 async function loadReadingStats(userId: string) {
   // Un serveur démarré avant la génération du client peut encore utiliser l'ancien schéma.
@@ -27,7 +29,7 @@ async function loadReadingStats(userId: string) {
   }
 }
 
-export default async function Stats({ searchParams }: { searchParams: Promise<{periode?:string}> }) {
+export default async function Stats({ searchParams }: { searchParams: Promise<{ periode?: string; seances?: string }> }) {
   const userId = (await auth())!.user.id;
   const stats = await loadReadingStats(userId);
   if (!stats) {
@@ -52,8 +54,12 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{p
     orderBy: { title: "asc" },
     select: { id: true, title: true },
   });
-  const query = (await searchParams).periode;
-  const period = query === "day" || query === "month" ? query : "week";
+  const { periode, seances } = await searchParams;
+  const period = periode === "day" || periode === "month" ? periode : "week";
+  const pageCount = Math.max(1, Math.ceil(rows.length / SESSIONS_PER_PAGE));
+  const requestedPage = Number(seances);
+  const page = Number.isSafeInteger(requestedPage) ? Math.min(pageCount, Math.max(1, requestedPage)) : 1;
+  const historyHref = (pageNumber: number) => `/stats?periode=${period}&seances=${pageNumber}#seances`;
   const today = dayKey(new Date()), range = periodBounds(today,period);
   const totals = dailyTotals(rows);
   const breakdown = readingBreakdown(rows, range);
@@ -96,8 +102,35 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{p
       <form className="mt-4 flex flex-wrap items-end gap-2" action={addChallenge}><label className="text-sm">Minutes à lire<input className="mt-1 block min-h-11 w-24 rounded-xl border border-border bg-background px-2 text-base" name="target" type="number" defaultValue="120" min="1" max="10080" required/></label>
         <label className="text-sm">Période<select name="period" className="mt-1 block min-h-11 rounded-xl border border-border bg-background px-2 text-base"><option value="week">Cette semaine</option><option value="month">Ce mois-ci</option></select></label>
         <button className={button}>Créer un défi</button></form></section>
-    <section className={panel}><h2 className="font-serif text-2xl">Dernières séances</h2>{rows.length === 0 ? <p className="mt-2 text-muted">Votre première séance apparaîtra ici.</p> :
-      <ul className="divide-y divide-border">{rows.slice(0,10).map(r=><li key={r.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="font-medium">{r.book?.title ?? "Lecture libre"}</p><p className="text-sm text-muted">{r.startedAt.toLocaleDateString("fr-FR",{timeZone:"Europe/Paris",day:"numeric",month:"long"})}</p></div><span className="shrink-0">{durationLabel(r.durationSec)}</span></li>)}</ul>}</section>
+    <section id="seances" className={panel}>
+      <h2 className="font-serif text-2xl">Historique des séances</h2>
+      {rows.length === 0 ? <p className="mt-2 text-muted">Votre première séance apparaîtra ici.</p> : (
+        <ul className="divide-y divide-border">
+          {rows.slice((page - 1) * SESSIONS_PER_PAGE, page * SESSIONS_PER_PAGE).map((session) => {
+            const title = session.book?.title ?? "Lecture libre";
+            return (
+              <li key={session.id} className="flex flex-wrap items-center justify-between gap-x-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="break-words font-medium">{title}</p>
+                  <p className="text-sm text-muted">
+                    {session.startedAt.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", year: "numeric" })}
+                    {" · "}{durationLabel(session.durationSec)}
+                  </p>
+                </div>
+                <DeleteReadingSession id={session.id} userId={userId} title={title} />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {pageCount > 1 && (
+        <nav aria-label="Pages de l’historique" className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          {page > 1 && <Link className={button} href={historyHref(page - 1)}>Précédente</Link>}
+          <span className="text-sm text-muted">Page {page} sur {pageCount}</span>
+          {page < pageCount && <Link className={button} href={historyHref(page + 1)}>Suivante</Link>}
+        </nav>
+      )}
+    </section>
     <section className={panel}>{game && <><h2 className="font-serif text-2xl">Niveau {levelFromXp(xp)}</h2><p className="my-2">{xp} XP · 1 XP par minute de lecture récente, jusqu’à 120 par jour.</p><Link className={button} href="/ranking">Classement entre amis</Link></>}
       <form className="mt-3" action={toggleGame}><input type="hidden" name="enable" value={game ? "no" : "yes"}/><button className={button}>{game ? "Masquer la gamification" : "Afficher la gamification"}</button></form></section>
   </div>;
