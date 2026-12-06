@@ -11,10 +11,12 @@ import { loadSession } from "@/lib/goodreadsSession";
 import { getLang } from "@/lib/lang";
 import { syncState } from "@/lib/syncState";
 import { currentSyncToken } from "@/lib/syncToken";
+import { getProfile } from "@/lib/game/gameDb";
+import { toggleGame } from "../stats/actions";
 
 export default async function SettingsPage() {
   const session = await auth();
-  const [lang, theme, accent, link, syncToken, sync, stored] = await Promise.all([
+  const [lang, theme, accent, link, syncToken, sync, stored, game] = await Promise.all([
     getLang(),
     getTheme(),
     getAccent(),
@@ -24,6 +26,7 @@ export default async function SettingsPage() {
     currentSyncToken(session!.user.id),
     syncState(session!.user.id),
     loadSession(session!.user.id),
+    getProfile(session!.user.id),
   ]);
 
   return (
@@ -47,6 +50,17 @@ export default async function SettingsPage() {
           En français, la recherche et les suggestions se limitent aux éditions françaises.
         </p>
         <LangToggle lang={lang} />
+      </section>
+
+      <section className="mt-8" id="gamification">
+        <h2 className="mb-1 font-medium">Lecture et progression</h2>
+        <form action={toggleGame} className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4">
+          <input type="hidden" name="enable" value={game.enabled ? "no" : "yes"} />
+          <span className="text-sm">Masquer la gamification <span className="block text-muted">XP, niveaux, badges et classement. L’XP reste comptée en silence.</span></span>
+          <button role="switch" aria-checked={!game.enabled} aria-label="Masquer la gamification" className={`relative h-11 w-16 shrink-0 rounded-full border border-border ${game.enabled ? "bg-background" : "bg-accent"}`}>
+            <span aria-hidden className={`absolute top-1.5 h-7 w-7 rounded-full bg-surface shadow transition-[left] motion-reduce:transition-none ${game.enabled ? "left-1.5" : "left-7"}`} />
+          </button>
+        </form>
       </section>
 
       <details className="mt-8 rounded-xl border border-border bg-surface p-4" id="goodreads">

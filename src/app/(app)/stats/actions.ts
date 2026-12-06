@@ -1,44 +1,77 @@
 ﻿"use server";
 import { auth } from "@/auth";
-import { db } from "@/lib/db";
-import { dayKey, periodBounds } from "@/lib/readingTime";
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { rangeFor, type ChallengePeriod } from "@/lib/game/challenges";
+import {
+  archiveChallenge as archive, createChallenge, createSuggested, deleteChallenge, GameError, respondChallenge,
+  retryChallenge, setGameSettings,
+} from "@/lib/game/gameDb";
+import { localDayKey } from "@/lib/game/periods";
 
 async function owner() {
   const account = await auth();
   if (!account?.user?.id) throw new Error("Compte déconnecté.");
   return account.user.id;
 }
+function refresh() {
+  for (const path of ["/stats", "/ranking", "/settings"]) revalidatePath(path);
+}
+/** Exécute une action de défi; une erreur métier revient en message lisible dans la page. */
+async function challengeAction(run: (userId: string) => Promise<unknown>) {
+  const userId = await owner();
+  let message = "";
+  try { await run(userId); } catch (error) {
+    if (!(error instanceof GameError)) throw error;
+    message = error.message;
+  }
+  refresh();
+  if (message) redirect(`/stats?defi=${encodeURIComponent(message)}#defis`);
+}
+const field = (form: FormData, name: string) => String(form.get(name) ?? "");
+
 export async function toggleGame(form: FormData) {
-  const userId = await owner(), enabled = form.get("enable") === "yes";
-  const data = enabled ? { enabled } : { enabled, rankOptIn: false };
-  await db.gameProfile.upsert({ where: { userId }, create: { userId, ...data }, update: data });
-  revalidatePath("/stats"); revalidatePath("/ranking");
+  const userId = await owner();
+  await setGameSettings(userId, { enabled: form.get("enable") === "yes" });
+  refresh();
 }
 export async function toggleRank(form: FormData) {
-  const userId = await owner(), rankOptIn = form.get("enable") === "yes";
-  await db.$transaction(async tx => {
-    const current = await tx.gameProfile.findUnique({ where: { userId } });
-    if (rankOptIn && current?.enabled === false) return;
-    await tx.gameProfile.upsert({ where: { userId }, create: { userId, rankOptIn }, update: { rankOptIn } });
-  });
-  revalidatePath("/ranking");
+  const userId = await owner();
+  try { await setGameSettings(userId, { rankOptIn: form.get("enable") === "yes" }); } catch (error) {
+    if (!(error instanceof GameError)) throw error;
+  }
+  refresh();
+}
+export async function launchSuggestion(form: FormData) {
+  await challengeAction((userId) => createSuggested(userId, field(form, "key")));
 }
 export async function addChallenge(form: FormData) {
-  const ownerId = await owner();
-  const target = Number(form.get("target")), periodKind = String(form.get("period"));
-  if (!Number.isInteger(target) || target < 1 || target > 10080 || (periodKind !== "week" && periodKind !== "month")) return;
-  const { start, end } = periodBounds(dayKey(new Date()), periodKind);
-  await db.$transaction(async tx => {
-    const active = { ownerId, archivedAt: null, doneAt: null, endDay: { gte: dayKey(new Date()) } };
-    if (await tx.challenge.count({ where: active }) >= 10) return;
-    if (await tx.challenge.findFirst({ where: { ...active, startDay: start, endDay: end, target, metric: "minutes" } })) return;
-    await tx.challenge.create({ data: { ownerId, metric: "minutes", title: target + " minutes de lecture", periodKind, startDay: start, endDay: end, target, members: { create: { userId: ownerId } } } });
+  await challengeAction((userId) => {
+    const periodKind = field(form, "period") as ChallengePeriod;
+    const today = localDayKey(new Date());
+    const range = periodKind === "custom"
+      ? { startDay: field(form, "startDay") || today, endDay: field(form, "endDay") }
+      : rangeFor(periodKind, today);
+    const metric = field(form, "metric");
+    const memberIds = form.getAll("friend").map(String).slice(0, 9);
+    return createChallenge(userId, {
+      title: field(form, "title").trim() || undefined, metric, target: Number(field(form, "target")),
+      dailyMin: metric === "dayswithmin" ? Number(field(form, "dailyMin")) : null, periodKind, ...range,
+      scope: memberIds.length ? "friends" : "personal", memberIds,
+    });
   });
-  revalidatePath("/stats");
 }
 export async function archiveChallenge(form: FormData) {
-  const ownerId = await owner();
-  await db.challenge.updateMany({ where: { id: String(form.get("id")), ownerId }, data: { archivedAt: new Date() } });
-  revalidatePath("/stats");
+  await challengeAction((userId) => archive(userId, field(form, "id")));
+}
+export async function removeChallenge(form: FormData) {
+  await challengeAction((userId) => deleteChallenge(userId, field(form, "id")));
+}
+export async function retryChallengeAction(form: FormData) {
+  await challengeAction((userId) => retryChallenge(userId, field(form, "id")));
+}
+export async function respondChallengeAction(form: FormData) {
+  const action = field(form, "action");
+  if (action !== "accept" && action !== "decline" && action !== "leave") return;
+  await challengeAction((userId) => respondChallenge(userId, field(form, "id"), action));
 }
