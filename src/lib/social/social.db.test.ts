@@ -202,6 +202,7 @@ describe("notifications", () => {
     await make(a, stranger, bk);
     expect(await notif.unreadCount(a)).toBe(0);
     await notif.markRead(a, { all: true });
+    await db.bookChapters.create({ data: { userId: a, bookId: bk, total: 10 } });
     await db.chapterRead.create({ data: { userId: a, bookId: bk, chapter: 3 } });
     // « Tout lu » n'a pas touché la notification masquée.
     expect(await notif.unreadCount(a)).toBe(1);

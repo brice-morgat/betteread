@@ -2,6 +2,7 @@ import { db } from "../db";
 import { countFriends, friendIdsOf, isBlockedEitherWay, MAX_ACTIVE_INVITES, MAX_FRIENDS, orderPair } from "./access";
 import { createHash, randomBytes } from "node:crypto";
 import { missing, SocialError } from "./http";
+import { clearLeaderboardCache } from "../game/boardCache";
 
 export const profileFields = { id: true, handle: true, name: true, bio: true, avatar: { select: { updatedAt: true } } } as const;
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -62,5 +63,6 @@ export async function removeFriend(id: string, otherId: string, block = false) {
     if (block) await tx.block.upsert({ where: { blockerId_blockedId: { blockerId: id, blockedId: otherId } },
       create: { blockerId: id, blockedId: otherId }, update: {} });
   });
+  clearLeaderboardCache();
   return { ok: true };
 }

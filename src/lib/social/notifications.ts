@@ -60,15 +60,18 @@ export async function visibleWhere(userId: string, client: DbClient = db): Promi
     take: 500,
   });
   const bookIds = books.map((b) => b.bookId);
-  const [reads, finished] = bookIds.length
+  const [reads, finished, plans] = bookIds.length
     ? await Promise.all([
         client.chapterRead.findMany({ where: { userId, bookId: { in: bookIds } }, select: { bookId: true, chapter: true } }),
         client.shelfItem.findMany({ where: { bookId: { in: bookIds }, shelf: { userId, kind: "read" } }, select: { bookId: true } }),
+        client.bookChapters.findMany({ where: { userId, bookId: { in: bookIds } }, select: { bookId: true } }),
       ])
-    : [[], []];
+    : [[], [], []];
   const done = new Set(finished.map((f) => f.bookId));
+  // Même règle que hasReadChapter (discussions.ts): sans nombre de chapitres, seul le livre terminé compte.
+  const planned = new Set(plans.map((p) => p.bookId));
   const byBook = new Map<string, number[]>();
-  for (const r of reads) if (!done.has(r.bookId)) byBook.set(r.bookId, [...(byBook.get(r.bookId) ?? []), r.chapter]);
+  for (const r of reads) if (!done.has(r.bookId) && planned.has(r.bookId)) byBook.set(r.bookId, [...(byBook.get(r.bookId) ?? []), r.chapter]);
   return {
     userId,
     actorId: { in: friends },

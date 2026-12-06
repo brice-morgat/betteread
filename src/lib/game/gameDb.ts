@@ -1,6 +1,7 @@
 /** Gamification: accès base. Tout est recalculé depuis les sources; seuls Challenge/ChallengeMember/GameProfile sont écrits. */
 import { db, type DbClient } from "../db";
 import { areFriends, friendIdsOf } from "../social/access";
+import { boardCache, clearLeaderboardCache } from "./boardCache";
 import { rankingCircle } from "../socialAdapter";
 import {
   MAX_MEMBERS, challengeValue, computeChallengeProgress, defaultTitle, retryRange, suggestions, validateChallenge,
@@ -203,7 +204,7 @@ export async function invitableFriends(userId: string, client: DbClient = db) {
 
 export interface BoardRow { key: string; alias: string; value: number; secondary: number; me: boolean; rank: number | null; tie: boolean; gapBefore?: boolean }
 
-const cache = new Map<string, { at: number; data: Board }>();
+const cache = boardCache as Map<string, { at: number; data: Board }>;
 type Board = { criteria: Criterion[]; rows: BoardRow[]; me: BoardRow | null; total: number; start: string; end: string };
 
 /**
@@ -244,6 +245,6 @@ export async function setGameSettings(userId: string, patch: { enabled?: boolean
   const data = { ...patch };
   if (data.enabled === false) data.rankOptIn = false;
   if (data.rankOptIn && (data.enabled ?? current.enabled) === false) throw new GameError("Active la gamification pour rejoindre le classement.");
-  for (const k of [...cache.keys()]) if (k.startsWith(userId + "|")) cache.delete(k);
+  clearLeaderboardCache();
   return client.gameProfile.upsert({ where: { userId }, create: { userId, ...data }, update: data });
 }
