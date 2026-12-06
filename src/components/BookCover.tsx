@@ -20,14 +20,15 @@ export function BookCover({
       src={src}
       alt={`Couverture de ${title}`}
       loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       className={`aspect-[2/3] rounded-lg bg-border object-cover shadow-sm ${className}`}
     />
   ) : (
     <div
-      className={`flex aspect-[2/3] items-center justify-center rounded-lg bg-border p-3 text-center font-serif text-sm text-muted ${className}`}
+      className={`flex aspect-[2/3] items-center justify-center rounded-lg overflow-hidden border border-border bg-gradient-to-br from-surface to-accent/15 p-2 text-center font-serif text-sm text-muted ${className}`}
     >
-      {title}
+      <span className="line-clamp-5 break-words">{title}</span>
     </div>
   );
 }

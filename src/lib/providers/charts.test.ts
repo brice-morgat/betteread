@@ -54,6 +54,7 @@ describe("parseurs", () => {
     expect(entries).toHaveLength(4);
     const orlando = entries.find((e) => e.title === "Orlando")!;
     expect(orlando.authors).toEqual(["Lucinda Riley", "Harry Whittaker"]);
+    expect(orlando.genres).toEqual(["Fiction et littérature"]);
     expect(orlando.releaseDate).toBe("2026-11-05");
     expect(orlando.coverUrl).toMatch(/\/300x450bb\.(png|jpg)$/);
     expect(parseAppleFeed({ feed: {} })).toEqual([]);

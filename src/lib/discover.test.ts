@@ -52,7 +52,7 @@ describe("frenchRow", () => {
       converter([fr("9782000000001", "Un"), null, fr("9782000000003", "Trois"), fr("9782000000001", "Un")]),
     );
     expect(out.map((i) => i.id)).toEqual(["isbn_9782000000001", "isbn_9782000000003"]);
-    expect(out[0]).toMatchObject({ title: "Un", coverUrl: "https://c/9782000000001.jpg" });
+    expect(out[0]).toMatchObject({ title: "Un", originalId: "ol_1", coverUrl: "https://c/9782000000001.jpg" });
   });
 
   it("garde la fiche d'origine d'un livre déjà français", async () => {

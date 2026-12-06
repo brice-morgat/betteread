@@ -65,7 +65,7 @@ export function TropeTags({
                 className="flex min-h-11 items-center rounded-full border border-accent bg-surface pl-3 text-xs text-foreground"
               >
                 <Link
-                  href={tropeHref(slug, lang)}
+                  href={tropeHref(slug)}
                   className="underline decoration-accent decoration-2 underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   {tropeLabel(slug, lang)}
@@ -85,7 +85,7 @@ export function TropeTags({
             {others.map((d) => (
               <li key={`d-${d.slug}`} className="flex min-h-11 items-center rounded-full border border-border bg-surface text-xs text-muted">
                 <Link
-                  href={tropeHref(d.slug, lang)}
+                  href={tropeHref(d.slug)}
                   className="flex min-h-11 items-center rounded-full px-3 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   {tropeLabel(d.slug, lang)}

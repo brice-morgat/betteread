@@ -200,3 +200,15 @@ export async function bySubject(subject: string, limit = 20): Promise<CoverItem[
   );
   return r.works.filter((w) => w.cover_id).map(toCover);
 }
+
+export async function booksWithTrope(subject: string, french: boolean): Promise<CoverItem[]> {
+  const params = new URLSearchParams({
+    q: `subject:"${subject}"`, fields: "key,title,author_name,cover_i,ratings_count,language", limit: "30", sort: "rating",
+  });
+  type Hit = OLRowWork & { ratings_count?: number; language?: string[] };
+  const result = await getJson<{ docs?: Hit[] }>(`${BASE}/search.json?${params}`, 7 * 86400);
+  const frenchEdition = (book: Hit) => Number(french && !!book.language?.includes("fre"));
+  return (result.docs ?? []).filter((b) => b.key && b.title && b.author_name?.length && b.cover_i)
+    .sort((a, b) => frenchEdition(b) - frenchEdition(a) || (b.ratings_count ?? 0) - (a.ratings_count ?? 0))
+    .map(toCover);
+}

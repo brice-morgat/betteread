@@ -49,9 +49,8 @@ export function tropeLabel(slug: string, lang: TropeLang = "fr"): string {
   return t ? (lang === "fr" ? t.fr : t.en) : slug;
 }
 
-/** Lien vers la recherche existante (en attendant les rangées par trope). */
-export function tropeHref(slug: string, lang: TropeLang = "fr"): string {
-  return `/?q=${encodeURIComponent(tropeLabel(slug, lang))}`;
+export function tropeHref(slug: string): string {
+  return `/?trope=${encodeURIComponent(slug)}`;
 }
 
 /** Toutes les formes acceptées en saisie pour un trope (clés `looseKey`). */

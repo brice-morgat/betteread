@@ -48,6 +48,7 @@ export async function mergeBookInto(keepId: string, dropId: string, client: DbCl
 
   await client.externalRef.updateMany({ where: { bookId: dropId }, data: { bookId: keepId } });
   await client.readingNote.updateMany({ where: { bookId: dropId }, data: { bookId: keepId } });
+  await client.readingSession.updateMany({ where: { bookId: dropId }, data: { bookId: keepId } });
   await client.syncOp.updateMany({ where: { bookId: dropId }, data: { bookId: keepId } });
 
   // Une ligne par (utilisateur, livre): celle de `keep` reste, sinon celle de `drop` est reprise.

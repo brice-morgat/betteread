@@ -6,6 +6,7 @@ import { chapterTitle, isLocked, visibleReadCount, type ChapterStateDTO } from "
 import { requestGoodreadsSync } from "@/lib/goodreadsPopup";
 import type { Status } from "@/lib/library";
 import type { NoteDTO } from "@/lib/schemas";
+import { Sheet } from "./Sheet";
 import { ChapterPanel } from "./ChapterPanel";
 import { ChapterSetup } from "./ChapterSetup";
 import { ChapterSquare } from "./ChapterSquare";
@@ -123,6 +124,7 @@ export function ChapterList({
       </div>
 
       {selected !== null && selected <= total && !isLocked([...view.read], total, selected) && (
+        <Sheet open onClose={close} title={chapterTitle(state.titles, selected)} placement="side" hideTitle>
         <ChapterPanel
           bookRef={bookRef}
           chapter={selected}
@@ -137,6 +139,7 @@ export function ChapterList({
           onNext={(n) => setSelected(n)}
           onNotesChange={refresh}
         />
+        </Sheet>
       )}
 
       <p role="status" className="text-sm text-muted empty:hidden">

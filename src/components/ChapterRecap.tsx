@@ -1,5 +1,6 @@
 "use client";
 
+import { SpoilerText } from "./SpoilerText";
 import { useState } from "react";
 import { recapToText, type Recap } from "@/lib/chapterRecap";
 
@@ -41,7 +42,7 @@ export function ChapterRecap({ recap, title, total }: { recap: Recap; title: str
           <ul className="mt-1 space-y-1 text-sm">
             {s.notes.map((n, i) => (
               <li key={i} className="whitespace-pre-line">
-                {n.isQuote ? <em>« {n.content} »</em> : n.content}
+                {n.isQuote ? <em>« <SpoilerText text={n.content}/> »</em> : <SpoilerText text={n.content}/>}
                 {n.page !== null && <span className="text-muted"> (p. {n.page})</span>}
               </li>
             ))}

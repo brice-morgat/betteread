@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { auth } from "@/auth";
-import { BookCover } from "@/components/BookCover";
+import { LibraryGrid } from "@/components/LibraryGrid";
+import { LibrarySections } from "@/components/LibrarySections";
 import { ListCard } from "@/components/ListCard";
 import { CreateListForm } from "@/components/ListsManager";
 import { ReadingCard } from "@/components/ReadingCard";
@@ -38,7 +39,7 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
     include: {
       items: {
         orderBy: { addedAt: "desc" },
-        include: { book: { include: { externalRefs: true } } },
+        include: { book: { include: { externalRefs: true, reviews: { where: { userId }, select: { rating: true } } } } },
       },
     },
   });
@@ -60,23 +61,10 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
   const reading = byKind("reading")?.items ?? [];
   const readingStates = await Promise.all(reading.map((i) => getState(userId, i.bookId)));
 
-  const row = (items: typeof reading, empty: string) =>
-    items.length === 0 ? (
-      <p className="text-sm text-muted">{empty}</p>
-    ) : (
-      <div className="-mx-5 flex snap-x gap-4 overflow-x-auto px-5 pb-3">
-        {items.map(({ book }) => (
-          <Link key={book.id} href={bookHrefSync(book)} className="group w-28 shrink-0 snap-start sm:w-32">
-            <BookCover
-              src={book.coverUrl ?? undefined}
-              title={book.title}
-              className="w-full transition group-hover:-translate-y-1 group-hover:shadow-lg"
-            />
-            <p className="mt-2 line-clamp-2 text-sm font-medium">{book.title}</p>
-          </Link>
-        ))}
-      </div>
-    );
+  const grid = (kind: string, empty: string) => <LibraryGrid key={kind} empty={empty} books={(byKind(kind)?.items ?? []).map(({ book, addedAt }) => ({
+    href: bookHrefSync(book), title: book.title, authors: parseAuthors(book.authors), addedAt,
+    coverUrl: healed.get(book.id) ?? book.coverUrl ?? undefined, rating: book.reviews[0]?.rating ?? null,
+  }))} />;
 
   return (
     <div className="space-y-10">
@@ -91,8 +79,9 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
 
       <ReadingGoalCard key={goalYear} progress={goal} year={goalYear} maxYear={maxYear} minYear={GOAL_MIN_YEAR} counts={goalCounts} />
 
-      <section>
-        <h2 className="mb-3 font-serif text-xl font-semibold">En cours ({reading.length})</h2>
+      <LibrarySections sections={[
+        { id: "en-cours", label: "En cours", count: reading.length, body: <>
+        <Link href="/stats#minuteur" className="mb-3 inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm">Je lis</Link>
         {reading.length === 0 ? (
           <p className="text-sm text-muted">
             Aucune lecture en cours. Ouvrez un livre depuis <Link href="/" className="text-accent underline">Découvrir</Link> et
@@ -113,20 +102,10 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
             ))}
           </div>
         )}
-      </section>
-
-      <section>
-        <h2 className="mb-3 font-serif text-xl font-semibold">À lire ({byKind("to-read")?.items.length ?? 0})</h2>
-        {row(byKind("to-read")?.items ?? [], "Votre pile à lire est vide.")}
-      </section>
-
-      <section id="lus">
-        <h2 className="mb-3 font-serif text-xl font-semibold">Lus ({byKind("read")?.items.length ?? 0})</h2>
-        {row(byKind("read")?.items ?? [], "Aucun livre terminé pour le moment.")}
-      </section>
-
-      <section>
-        <h2 className="mb-3 font-serif text-xl font-semibold">Mes listes thématiques ({custom.length})</h2>
+      </> },
+        { id: "a-lire", label: "À lire", count: byKind("to-read")?.items.length ?? 0, body: grid("to-read", "Votre pile à lire est vide.") },
+        { id: "lus", label: "Lus", count: byKind("read")?.items.length ?? 0, body: grid("read", "Aucun livre terminé pour le moment.") },
+        { id: "thematiques", label: "Listes thématiques", count: custom.length, body: <>
         {custom.length === 0 ? (
           <p className="text-sm text-muted">Aucune liste pour le moment: créez-en une ci-dessous, par exemple « Médiéval ».</p>
         ) : (
@@ -138,12 +117,10 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
             ))}
           </ul>
         )}
-      </section>
-
-      <section>
         <h2 className="mb-3 font-serif text-xl font-semibold">Créer une liste</h2>
         <CreateListForm existing={custom.map((c) => c.name)} />
-      </section>
+        </> }
+      ]} />
     </div>
   );
 }

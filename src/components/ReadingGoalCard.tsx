@@ -168,7 +168,7 @@ export function ReadingGoalCard({ progress, year, compact, maxYear, minYear = 20
         {p.undated > 0 && (
           <p className="mt-1 text-xs text-muted">
             {livres(p.undated)} lu{p.undated > 1 ? "s" : ""} sans date de fin {p.undated > 1 ? "ne sont" : "n'est"} pas
-            compté{p.undated > 1 ? "s" : ""} (<a href="#lus" className="underline">voir la liste « Lus »</a>)
+            compté{p.undated > 1 ? "s" : ""} (<a href="#lus" className="inline-flex min-h-11 items-center underline">voir la liste « Lus »</a>)
           </p>
         )}
         {editing ? (
@@ -196,7 +196,7 @@ export function ReadingGoalCard({ progress, year, compact, maxYear, minYear = 20
                   setEditing(false);
                 });
               }}
-              className="text-muted hover:text-danger"
+              className="min-h-11 text-muted hover:text-danger"
             >
               Supprimer l&apos;objectif
             </button>

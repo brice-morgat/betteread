@@ -84,7 +84,7 @@ export function GoodreadsTransfer() {
           accept=".csv,text/csv"
           onChange={onFile}
           aria-label="Fichier d'export Goodreads"
-          className="block text-sm file:mr-3 file:rounded-lg file:border file:border-border file:bg-surface file:px-3 file:py-2"
+          className="block min-h-11 max-w-full text-base file:mr-3 file:min-h-11 file:rounded-lg file:border file:border-border file:bg-surface file:px-3 file:py-2"
         />
 
         {preview && (
@@ -151,7 +151,7 @@ export function GoodreadsTransfer() {
         <a
           href="/api/export/goodreads"
           download
-          className="inline-block rounded-lg border border-border bg-surface px-4 py-2 text-sm hover:border-accent"
+          className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-4 py-2 text-sm hover:border-accent"
         >
           Télécharger le CSV pour Goodreads
         </a>

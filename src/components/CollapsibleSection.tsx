@@ -11,7 +11,7 @@ export function CollapsibleSection({
   title,
   children,
   defaultOpen = true,
-  className = "mt-10 max-w-prose scroll-mt-6",
+  className = "mt-10 max-w-prose scroll-mt-[calc(var(--safe-t)+4rem)]",
 }: {
   id?: string;
   title: string;
@@ -27,6 +27,10 @@ export function CollapsibleSection({
     const reveal = () => {
       if (window.location.hash === `#${id}`) setOpen(true);
     };
+    try {
+      const saved = sessionStorage.getItem(`br:section:${location.pathname}:${id}`);
+      if (saved !== null) setOpen(saved === "open");
+    } catch { /* Stockage facultatif. */ }
     reveal();
     window.addEventListener("hashchange", reveal);
     return () => window.removeEventListener("hashchange", reveal);
@@ -39,12 +43,18 @@ export function CollapsibleSection({
           type="button"
           aria-expanded={open}
           aria-controls={bodyId}
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => {
+            setOpen(!open);
+            if (id) {
+              try { sessionStorage.setItem(`br:section:${location.pathname}:${id}`, open ? "closed" : "open"); }
+              catch { /* Stockage facultatif. */ }
+            }
+          }}
           className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span>{title}</span>
           <span aria-hidden className="text-sm font-normal text-muted">
-            {open ? "Masquer ▴" : "Afficher ▾"}
+            {open ? "▴" : "▾"}
           </span>
         </button>
       </h2>

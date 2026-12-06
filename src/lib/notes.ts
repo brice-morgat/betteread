@@ -84,7 +84,8 @@ export async function saveReview(
   client: DbClient = db,
 ): Promise<ReviewDTO | null> {
   if (!data.content && data.rating === null) {
-    await client.review.deleteMany({ where: { userId, bookId } });
+    await client.review.updateMany({ where: { userId, bookId, comments: { some: {} } }, data: { content: "", rating: null, visibility: "private" } });
+    await client.review.deleteMany({ where: { userId, bookId, comments: { none: {} } } });
     return null;
   }
   const r = await client.review.upsert({

@@ -1,5 +1,6 @@
 "use client";
 
+import { SpoilerText } from "./SpoilerText";
 import { useCallback, useEffect, useState } from "react";
 import { pendingItems, QUEUE_EVENT } from "@/lib/offlineClient";
 import type { NoteDTO } from "@/lib/schemas";
@@ -112,7 +113,7 @@ export function NotesPanel({
             <p className="mb-1 text-xs text-muted">
               En attente de synchronisation{chapter === undefined && n.chapter !== null && ` · ch. ${n.chapter}`}
             </p>
-            <p className={`whitespace-pre-line ${n.isQuote ? "border-l-2 border-accent pl-3 italic" : ""}`}>{n.content}</p>
+            <p className={`whitespace-pre-line ${n.isQuote ? "border-l-2 border-accent pl-3 italic" : ""}`}><SpoilerText text={n.content}/></p>
           </li>
         ))}
         {notes.map((n) => (
@@ -166,7 +167,7 @@ export function NotesPanel({
                 </div>
               </div>
             ) : (
-              <p className={`whitespace-pre-line ${n.isQuote ? "border-l-2 border-accent pl-3 italic" : ""}`}>{n.content}</p>
+              <p className={`whitespace-pre-line ${n.isQuote ? "border-l-2 border-accent pl-3 italic" : ""}`}><SpoilerText text={n.content}/></p>
             )}
           </li>
         ))}

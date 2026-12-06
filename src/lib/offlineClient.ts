@@ -1,5 +1,6 @@
 "use client";
 
+import type { SessionInput } from "./sessionInput";
 import { USER_HEADER } from "./requestUser";
 import { requestGoodreadsSync } from "./goodreadsPopup";
 import {
@@ -39,6 +40,7 @@ const headers = (owner: string) => ({ "Content-Type": "application/json", [USER_
 
 /** Route et méthode de chaque sorte d'écriture en file. */
 const ENDPOINT: Record<QueueItem["kind"], { url: string; method: string }> = {
+  session: { url: "/api/sessions", method: "POST" },
   note: { url: "/api/notes", method: "POST" },
   review: { url: "/api/reviews", method: "PUT" },
   chapter: { url: "/api/chapters/read", method: "PUT" },
@@ -252,6 +254,25 @@ export async function saveReview(input: ReviewInput): Promise<Outcome<ReviewDTO 
     }
     if (shouldQueue(res.status)) return queue();
     return { ok: false, error: (await res.json().catch(() => null))?.error ?? "Erreur" };
+  } catch {
+    return queue();
+  }
+}
+
+export async function saveSession(input: SessionInput, owner: string): Promise<Outcome<number>> {
+  const queue = async (): Promise<Outcome<number>> => {
+    await forUser(idbStore, owner).put({
+      id: input.clientId, kind: "session", ref: input.bookId ?? "lecture-libre", payload: input, createdAt: Date.now(),
+    });
+    notify(QUEUE_EVENT);
+    return { ok: true, queued: true };
+  };
+  if (!navigator.onLine) return queue();
+  try {
+    const response = await fetch("/api/sessions", { method: "POST", headers: headers(owner), body: JSON.stringify(input) });
+    if (response.ok) return { ok: true, queued: false, data: (await response.json()).durationSec };
+    if (shouldQueue(response.status)) return queue();
+    return { ok: false, error: (await response.json()).error ?? "Enregistrement impossible." };
   } catch {
     return queue();
   }

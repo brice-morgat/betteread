@@ -14,6 +14,7 @@ import { norm, parseTitle } from "./match";
 
 export interface ChartItem {
   id: string;
+  originalId?: string;
   title: string;
   authors: string[];
   coverUrl?: string;
@@ -25,6 +26,7 @@ export interface ChartEntry {
   authors: string[];
   coverUrl?: string;
   releaseDate?: string;
+  genres?: string[];
 }
 
 const ROW_SIZE = 20;
@@ -49,6 +51,9 @@ export function parseAppleFeed(json: unknown): ChartEntry[] {
       {
         title,
         authors,
+        genres: Array.isArray(r.genres)
+          ? r.genres.flatMap((genre) => typeof genre?.name === "string" && genre.name !== "Livres" ? [genre.name] : [])
+          : undefined,
         coverUrl: art?.replace(/\/\d+x\d+bb\./, "/300x450bb."),
         releaseDate: typeof r.releaseDate === "string" ? r.releaseDate.slice(0, 10) : undefined,
       },
@@ -121,7 +126,7 @@ export function isRecent(date: string | undefined, now = Date.now(), days = RECE
 }
 
 const googleRecent = () =>
-  cachedList<ChartItem>("google-newest-fr", async () => {
+  cachedList<ChartItem>("google-romans-recents-fr", async () => {
     const volumes = await newestFrench();
     const items = volumes
       // Une date réduite à l'année, une absence d'ISBN ou de couverture signalent presque toujours du bruit.

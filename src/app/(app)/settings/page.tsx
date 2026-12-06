@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { auth, signOut } from "@/auth";
 import { GoodreadsConnect } from "@/components/GoodreadsConnect";
 import { GoodreadsTransfer } from "@/components/GoodreadsTransfer";
@@ -29,6 +30,12 @@ export default async function SettingsPage() {
     <>
       <h1 className="font-serif text-3xl font-semibold">Réglages</h1>
 
+      <nav aria-label="Mon espace" className="mt-5 grid gap-2 sm:grid-cols-3">
+        {[["/profile", "Mon profil"], ["/friends", "Mes amis"], ["/stats", "Mes statistiques"]].map(([href, label]) => (
+          <Link key={href} href={href} className="flex min-h-12 items-center justify-between rounded-xl border border-border bg-surface px-4 font-medium">{label}<span aria-hidden className="text-accent">›</span></Link>
+        ))}
+      </nav>
+
       <section className="mt-8">
         <h2 className="mb-1 font-medium">Apparence</h2>
         <ThemePicker theme={theme} accent={accent} />
@@ -42,8 +49,8 @@ export default async function SettingsPage() {
         <LangToggle lang={lang} />
       </section>
 
-      <section className="mt-10">
-        <h2 className="mb-3 font-serif text-xl font-semibold">Goodreads</h2>
+      <details className="mt-8 rounded-xl border border-border bg-surface p-4" id="goodreads">
+        <summary className="min-h-11 cursor-pointer py-2 font-serif text-xl font-semibold">Goodreads</summary>
         <GoodreadsConnect
           status={link?.tokenHash ? link.status : "disconnected"}
           lastSyncAt={link?.lastSyncAt?.toISOString() ?? null}
@@ -61,12 +68,12 @@ export default async function SettingsPage() {
           </div>
         )}
         <details className="mt-8">
-          <summary className="cursor-pointer text-sm text-muted">Avancé: import et export par fichier CSV</summary>
+          <summary className="min-h-11 cursor-pointer py-3 text-sm text-muted">Avancé: import et export par fichier CSV</summary>
           <div className="mt-4">
             <GoodreadsTransfer />
           </div>
         </details>
-      </section>
+      </details>
 
       <form
         className="mt-10"
@@ -75,7 +82,7 @@ export default async function SettingsPage() {
           await signOut({ redirectTo: "/login" });
         }}
       >
-        <button className="rounded-lg border border-border bg-surface px-4 py-2 text-sm">Se déconnecter</button>
+        <button className="min-h-11 rounded-lg border border-border bg-surface px-4 py-2 text-sm">Se déconnecter</button>
       </form>
     </>
   );

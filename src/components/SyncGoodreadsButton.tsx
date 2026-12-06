@@ -30,14 +30,14 @@ export function SyncGoodreadsButton({
 
   if (!connected) {
     return (
-      <Link href="/settings" className="text-sm text-accent underline">
+      <Link href="/settings" className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm text-accent">
         Connecter Goodreads
       </Link>
     );
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-col items-start gap-1 sm:items-end">
       <button
         disabled={busy}
         onClick={async () => {
@@ -55,20 +55,20 @@ export function SyncGoodreadsButton({
           requestGoodreadsSync(undefined, { full: true }); // doit partir directement du clic (sinon fenêtre bloquée)
           setTimeout(() => setBusy(false), 3 * 60_000); // garde-fou si la fenêtre ne répond jamais
         }}
-        className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground disabled:opacity-60"
+        className="min-h-11 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground disabled:opacity-60"
       >
         {busy ? "Synchronisation…" : "⟳ Synchroniser avec Goodreads"}
       </button>
-      <span className="text-xs text-muted">
+      <span className="text-sm text-muted">
         {lastSyncAt ? `Dernière synchro: ${new Date(lastSyncAt).toLocaleString("fr-FR")}` : "Jamais synchronisé"}
       </span>
       {message && (
-        <span role="status" className="max-w-xs text-right text-xs text-muted">
+        <span role="status" className="max-w-xs text-left text-sm sm:text-right text-muted">
           {message}
         </span>
       )}
       {needsScript && (
-        <span role="alert" className="max-w-xs text-right text-xs text-danger">
+        <span role="alert" className="max-w-xs text-left text-sm sm:text-right text-danger">
           Installez d&apos;abord le script automatique sur cet appareil:{" "}
           <Link href="/settings" className="underline">
             Réglages

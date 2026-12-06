@@ -1,3 +1,4 @@
+import { fromGoodreadsText } from "./spoilers";
 import { parseCsvObjects, toCsv } from "./csv";
 
 /** Une ligne de l'export officiel Goodreads (goodreads_library_export.csv), nettoyée. */
@@ -44,7 +45,7 @@ export function cleanIsbn(raw: string | undefined): string | undefined {
 
 /** Les avis exportés contiennent du HTML léger (<br/>, <i>, entités). */
 export function reviewToText(html: string): string {
-  return html
+  return fromGoodreadsText(html)
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/p>/gi, "\n\n")
     .replace(/<[^>]+>/g, "")

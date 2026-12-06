@@ -4,6 +4,7 @@
  *    d'abord. Fusion à trois voies avec le dernier texte vu chez Goodreads.
  *  - Envoi: jamais sur un texte Goodreads jamais vu ou modifié depuis; relu ensuite pour être sûr qu'il est enregistré.
  */
+import { toGoodreadsText } from "./spoilers";
 import { db } from "./db";
 import { buildReviewSubmit, chunkPaths, findActionId, parseEditPage, sameText, submitConfirmed } from "./goodreadsEdit";
 import type { GoodreadsClient } from "./goodreadsClient";
@@ -73,7 +74,7 @@ export async function pushReview(
   const actionId = await saveActionId(client, page.html, pause);
   if (!actionId) return fail("Identifiant de sauvegarde Goodreads introuvable: rien n'a été envoyé.");
   await pause();
-  const { body, headers } = buildReviewSubmit(state, grId, actionId, { text });
+  const { body, headers } = buildReviewSubmit(state, grId, actionId, { text: toGoodreadsText(text) });
   const res = await client.action(editPath(grId), headers, body);
   if (res.status !== 200 || !submitConfirmed(res.body)) return fail(`Goodreads n'a pas confirmé l'enregistrement (code ${res.status}).`);
 

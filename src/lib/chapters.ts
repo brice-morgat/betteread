@@ -123,6 +123,7 @@ export interface CurrentReading {
   authors: string[];
   coverUrl?: string;
   percent: number;
+  currentPage: number | null;
   /** Notes rattachées à un chapitre (celles sans chapitre ne sont pas chargées ici). */
   notes: NoteDTO[];
   chapters: ChapterStateDTO;
@@ -179,6 +180,7 @@ export async function listCurrentReadings(
       authors: parseAuthors(book.authors),
       coverUrl: book.coverUrl ?? undefined,
       percent: progressOf.get(book.id)?.percent ?? 0,
+      currentPage: progressOf.get(book.id)?.currentPage ?? null,
       chapters: {
         total: plan?.total ?? null,
         titles: titlesForTotal(plan?.titles, plan?.total ?? null),

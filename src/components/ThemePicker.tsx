@@ -124,7 +124,7 @@ export function ThemePicker({ theme, accent }: { theme: Theme; accent: Accent })
           <p id="accent-label" className="mb-1 text-sm font-medium">Couleur d&apos;accent</p>
           <div role="radiogroup" aria-labelledby="accent-label" className="flex flex-wrap">
             {ACCENT_OPTIONS.map((o) => (
-              <label key={o.value} className="m-1.5 block cursor-pointer" title={o.label}>
+              <label key={o.value} className="flex h-12 w-12 cursor-pointer items-center justify-center" title={o.label}>
                 <input
                   type="radio"
                   name="accent"

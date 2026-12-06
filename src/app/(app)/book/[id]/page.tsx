@@ -1,11 +1,14 @@
 import Link from "next/link";
+import { AppHeader } from "@/components/AppHeader";
+import { EditorSheet } from "@/components/EditorSheet";
 import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { BookActions } from "@/components/BookActions";
 import { BookCover } from "@/components/BookCover";
+import { OriginalEditionLink } from "@/components/OriginalEditionLink";
 import { GenreTags } from "@/components/GenreTags";
 import { TropeTags } from "@/components/TropeTags";
-import { Ratings }from "@/components/Ratings";
+import { Ratings } from "@/components/Ratings";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { ExpandableText } from "@/components/ExpandableText";
 import { ChapterList } from "@/components/ChapterList";
@@ -33,7 +36,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
     if (!(e instanceof ProviderUnavailableError)) throw e;
     return (
       <>
-        <Link href="/" className="text-sm text-muted hover:text-foreground">
+        <Link href="/" className="inline-flex min-h-11 items-center text-sm text-muted hover:text-foreground">
           ← Retour
         </Link>
         <p className="mt-4 text-muted">{e.message}</p>
@@ -68,27 +71,28 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
 
   return (
     <>
-      <Link href="/" className="text-sm text-muted hover:text-foreground">
-        ← Retour
-      </Link>
-      <div className="mt-4 grid gap-8 md:grid-cols-[240px_1fr]">
-        <BookCover src={book.coverUrl} title={book.title} className="w-48 md:w-full" />
-        <div>
-          <h1 className="font-serif text-3xl font-semibold md:text-4xl">{book.title}</h1>
-          <p className="mt-1 text-lg text-muted">{book.authors.join(", ")}</p>
-          <p className="mt-1 text-sm text-muted">
-            {[book.publishedYear, book.pageCount && `${book.pageCount} pages`, book.isbn13 && `ISBN ${book.isbn13}`]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
+      <AppHeader backHref="/lists" title="Fiche du livre" action={<Link href="/stats#minuteur" className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium">Je lis</Link>} />
+      <div className={library.status === "reading" ? "pb-16 md:pb-0" : undefined}>
+        <div className="grid grid-cols-[minmax(5rem,28%)_minmax(0,1fr)] items-start gap-x-4 gap-y-5 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-x-8">
+          <div className="lg:sticky lg:top-6 lg:row-span-2">
+            <BookCover src={book.coverUrl} title={book.title} className="w-full" />
+          </div>
+          <div className="min-w-0 self-center">
+            <h2 className="break-words font-serif text-2xl font-semibold leading-tight md:text-4xl">{book.title}</h2>
+            <p className="mt-2 break-words text-base text-muted">{book.authors.join(", ")}</p>
+            <p className="mt-2 text-sm text-muted">
+              {[book.publishedYear, book.pageCount && `${book.pageCount} pages`].filter(Boolean).join(" · ")}
+            </p>
+          </div>
+          <div className="col-span-2 min-w-0 lg:col-span-1">
+          <BookActions bookRef={book.id} initial={library} initialLists={lists} readingDock chapterTotal={chapters.total} />
           <GenreTags genres={withoutTropeGenres(book.genres)} />
           <TropeTags bookRef={book.id} detected={detectedTropes} initialPersonal={personalTropes} lang={lang} />
           <div className="mt-4">
             <Ratings ratings={book.ratings} />
           </div>
-          <div className="mt-6">
-            <BookActions bookRef={book.id} initial={library} initialLists={lists} />
-          </div>
+          <OriginalEditionLink isbn13={book.isbn13} />
+          {book.isbn13 && <p className="mt-3 text-xs text-muted">ISBN {book.isbn13}</p>}
           <CollapsibleSection id="resume" title="Résumé" className="mt-8 max-w-prose scroll-mt-6">
             <ExpandableText text={book.description ?? "Aucun résumé disponible."} />
           </CollapsibleSection>
@@ -105,7 +109,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
             </CollapsibleSection>
           )}
 
-          <CollapsibleSection id="notes" title="Mes notes de lecture">
+          <CollapsibleSection id="notes" title={`Mes notes de lecture (${notes.length})`} defaultOpen={false}>
             <NotesPanel
               bookRef={book.id}
               initialNotes={notes}
@@ -128,9 +132,12 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
                   servir de base.
                 </p>
               )}
+              <EditorSheet title={review ? "Modifier mon avis" : "Rédiger mon avis"}>
               <ReviewEditor bookRef={book.id} initial={review} notes={notes} goodreadsUrl={goodreadsUrl} />
+              </EditorSheet>
             </CollapsibleSection>
           )}
+          </div>
         </div>
       </div>
     </>

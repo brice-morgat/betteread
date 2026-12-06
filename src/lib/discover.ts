@@ -31,7 +31,7 @@ type Converter = typeof convertEditions;
 function toItem(e: FrenchEdition, source: ChartItem): ChartItem {
   // Un livre déjà français garde sa fiche d'origine.
   if (e.method === "already-french") return source;
-  return { id: e.id, title: e.title, authors: e.authors, coverUrl: e.coverUrl };
+  return { id: e.id, originalId: source.id, title: e.title, authors: e.authors, coverUrl: e.coverUrl };
 }
 
 /**

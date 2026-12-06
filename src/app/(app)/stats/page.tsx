@@ -1,0 +1,51 @@
+﻿import Link from "next/link";
+import { auth } from "@/auth";
+import { ReadingTimer } from "@/components/ReadingTimer";
+import { db } from "@/lib/db";
+import { dailyTotals, dayKey, durationLabel, levelFromXp, periodBounds, shiftDay } from "@/lib/readingTime";
+import { addChallenge, archiveChallenge, toggleGame } from "./actions";
+
+const button = "inline-flex min-h-11 items-center justify-center rounded-full border border-border px-4 text-sm font-medium";
+const panel = "rounded-3xl border border-border bg-surface p-5 sm:p-7";
+export default async function Stats({ searchParams }: { searchParams: Promise<{periode?:string}> }) {
+  const userId = (await auth())!.user.id;
+  const query = (await searchParams).periode;
+  const period = query === "day" || query === "month" ? query : "week";
+  const today = dayKey(new Date()), range = periodBounds(today,period);
+  const [rows, library, profile, challenges] = await Promise.all([
+    db.readingSession.findMany({ where: { userId }, orderBy: { startedAt: "desc" }, include: { book: { select: { title: true } } } }),
+    db.book.findMany({ where: { shelfItems: { some: { shelf: { userId } } } }, orderBy: { title: "asc" }, select: { id: true, title: true } }),
+    db.gameProfile.findUnique({ where: { userId } }),
+    db.challenge.findMany({ where: { ownerId: userId, archivedAt: null }, orderBy: { createdAt: "desc" }, take: 30 }),
+  ]);
+  const totals = dailyTotals(rows);
+  const seconds = (start: string, end: string) => [...totals].reduce((sum,[day,d]) => sum + (day >= start && day <= end ? d.seconds : 0), 0);
+  const xp = [...totals.values()].reduce((sum,d) => sum + d.xp,0);
+  const days = [];
+  for (let d=range.start; d<=range.end; d=shiftDay(d,1)) days.push({ day: d, seconds: totals.get(d)?.seconds ?? 0 });
+  const max = Math.max(60,...days.map(d => d.seconds));
+  const game = profile?.enabled ?? true;
+  return <div className="mx-auto max-w-3xl space-y-5">
+    <h1 className="font-serif text-4xl tracking-tight">Mes progrès</h1>
+    <section className={panel}><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-sm font-semibold text-muted">Temps de lecture</h2>
+      <nav aria-label="Période" className="flex flex-wrap rounded-2xl bg-background p-1">{([["day","Jour"],["week","Semaine"],["month","Mois"]] as const).map(([v,label]) =>
+        <Link key={v} href={"/stats?periode="+v} aria-current={period === v ? "page" : undefined} className={"inline-flex min-h-11 items-center rounded-xl px-3 text-sm " + (period === v ? "bg-surface font-semibold shadow-sm" : "text-muted")}>{label}</Link>)}</nav></div>
+      <p className="my-4 font-serif text-5xl">{durationLabel(seconds(range.start,range.end))}</p>
+      {days.length > 1 && <div className="flex h-14 items-end gap-1" role="img" aria-label={days.filter(d=>d.seconds).map(d=>d.day+" : "+durationLabel(d.seconds)).join(", ") || "Aucune séance sur la période"}>{days.map(d=><div key={d.day} className={"flex-1 rounded-t "+(d.seconds ? "bg-accent" : "bg-border")} style={{height: Math.max(4,d.seconds/max*100)+"%"}} />)}</div>}
+    </section>
+    <ReadingTimer userId={userId} books={library}/>
+    <section className={panel}><h2 className="font-serif text-2xl">Mes défis</h2>
+      {challenges.map(c => { const minutes = Math.floor(seconds(c.startDay,c.endDay)/60);
+        return <article className="mt-4 border-b border-border pb-3" key={c.id}><div className="flex items-center justify-between gap-2"><h3 className="font-semibold">{c.title}</h3>
+        <form action={archiveChallenge}><input type="hidden" name="id" value={c.id}/><button className={button}>Archiver</button></form></div>
+        <p className="text-sm text-muted">{c.periodKind === "week" ? "Semaine" : "Mois"} du {new Date(c.startDay+"T12:00Z").toLocaleDateString("fr-FR")} · {c.doneAt || minutes >= c.target ? "Réussi" : c.endDay < today ? "Pas cette fois" : minutes + " / " + c.target + " min"}</p>
+        <progress aria-label={c.title} className="mt-2 w-full accent-accent" max={c.target} value={minutes}/></article>; })}
+      <form className="mt-4 flex flex-wrap items-end gap-2" action={addChallenge}><label className="text-sm">Minutes à lire<input className="mt-1 block min-h-11 w-24 rounded-xl border border-border bg-background px-2 text-base" name="target" type="number" defaultValue="120" min="1" max="10080" required/></label>
+        <label className="text-sm">Période<select name="period" className="mt-1 block min-h-11 rounded-xl border border-border bg-background px-2 text-base"><option value="week">Cette semaine</option><option value="month">Ce mois-ci</option></select></label>
+        <button className={button}>Créer un défi</button></form></section>
+    <section className={panel}><h2 className="font-serif text-2xl">Dernières séances</h2>{rows.length === 0 ? <p className="mt-2 text-muted">Votre première séance apparaîtra ici.</p> :
+      <ul className="divide-y divide-border">{rows.slice(0,10).map(r=><li key={r.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="font-medium">{r.book?.title ?? "Lecture libre"}</p><p className="text-sm text-muted">{r.startedAt.toLocaleDateString("fr-FR",{timeZone:"Europe/Paris",day:"numeric",month:"long"})}</p></div><span className="shrink-0">{durationLabel(r.durationSec)}</span></li>)}</ul>}</section>
+    <section className={panel}>{game && <><h2 className="font-serif text-2xl">Niveau {levelFromXp(xp)}</h2><p className="my-2">{xp} XP · 1 XP par minute de lecture récente, jusqu’à 120 par jour.</p><Link className={button} href="/ranking">Classement entre amis</Link></>}
+      <form className="mt-3" action={toggleGame}><input type="hidden" name="enable" value={game ? "no" : "yes"}/><button className={button}>{game ? "Masquer la gamification" : "Afficher la gamification"}</button></form></section>
+  </div>;
+}

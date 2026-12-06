@@ -15,7 +15,7 @@ type Props = {
 export function AppHeader({ title, backHref, action }: Props) {
   const router = useRouter();
   const back = () => {
-    if (typeof window !== "undefined" && window.history.length > 1) router.back();
+    if (window.history.length > 1 && document.referrer.startsWith(`${window.location.origin}/`)) router.back();
     else if (backHref) router.push(backHref);
   };
   return (

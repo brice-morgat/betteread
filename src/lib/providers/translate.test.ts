@@ -13,6 +13,10 @@ const store = vi.hoisted(() => new Map<string, Record<string, unknown>>());
 vi.mock("@/lib/db", () => ({
   db: {
     editionLink: {
+      updateMany: async ({ where, data }: { where: { key: string }; data: { sourceRef: string } }) => {
+        const row = store.get(where.key);
+        if (row && !row.sourceRef) store.set(where.key, { ...row, ...data });
+      },
       findMany: async ({ where }: { where: { key: { in: string[] } } }) =>
         where.key.in.flatMap((k) => (store.has(k) ? [store.get(k)!] : [])),
       upsert: async ({ create, update, where }: { create: Record<string, unknown>; update: Record<string, unknown>; where: { key: string } }) => {

@@ -173,7 +173,7 @@ describe("libellés et recherche", () => {
     expect(tropeLabel("slow-burn", "fr")).toBe("Romance lente (slow burn)");
     expect(tropeLabel("slow-burn", "all")).toBe("Slow burn");
     expect(tropeLabel("inconnu")).toBe("inconnu");
-    expect(tropeHref("heist", "fr")).toBe("/?q=Casse%20%2F%20braquage");
+    expect(tropeHref("heist")).toBe("/?trope=heist");
   });
   it("searchTropes filtre sans accents ni casse", () => {
     expect(searchTropes("")).toHaveLength(40);

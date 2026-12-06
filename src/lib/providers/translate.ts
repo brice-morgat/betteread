@@ -206,6 +206,7 @@ export function hasHint(b: ProviderBook, englishTitle: string): boolean {
 
 interface LinkRow {
   key: string;
+  sourceRef?: string | null;
   title: string;
   author: string;
   status: string;
@@ -255,6 +256,7 @@ async function readLinks(keys: string[]): Promise<Map<string, LinkRow>> {
 async function writeLink(q: EditionQuery, key: string, found: FrenchEdition | null) {
   const data = {
     title: q.title,
+    sourceRef: q.id,
     author: q.authors[0] ?? "",
     status: found ? "found" : "none",
     method: found?.method ?? null,
@@ -348,6 +350,7 @@ export async function convertEditions(
   };
 
   const rows = await readLinks([...new Set(keys)]);
+  const missingRefs: Promise<unknown>[] = [];
   const pending = new Map<string, number[]>(); // clé -> indices à renseigner
   items.forEach((item, i) => {
     // 1. Déjà français: rien à chercher.
@@ -362,9 +365,17 @@ export async function convertEditions(
     }
     // 0. Cache.
     const row = rows.get(keys[i]);
-    if (row && linkIsValid(row)) return settle(i, fromRow(row));
+    if (row && linkIsValid(row)) {
+      if (row.status === "found" && item.id && !row.sourceRef) {
+        missingRefs.push(db.editionLink.updateMany({
+          where: { key: keys[i], sourceRef: null }, data: { sourceRef: item.id },
+        }).catch(() => undefined));
+      }
+      return settle(i, fromRow(row));
+    }
     pending.set(keys[i], [...(pending.get(keys[i]) ?? []), i]);
   });
+  await Promise.all(missingRefs);
   if (!pending.size) return { editions, failed: 0, capped: false };
 
   const all = [...pending.entries()].map(([key, idx]) => ({ key, idx, q: items[idx[0]] }));

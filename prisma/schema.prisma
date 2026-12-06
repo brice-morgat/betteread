@@ -16,6 +16,10 @@ model User {
   passwordHash String
   createdAt    DateTime @default(now())
 
+  readingSessions ReadingSession[]
+  gameProfile GameProfile?
+  ownedChallenges Challenge[] @relation("ChallengeOwner")
+  challengeMemberships ChallengeMember[] @relation("ChallengeMemberUser")
   shelves   Shelf[]
   progress  ReadingProgress[]
   notes     ReadingNote[]
@@ -27,6 +31,22 @@ model User {
   chapterPlans BookChapters[]
   chaptersRead ChapterRead[]
   bookTags     BookTag[]
+
+  // Social (lot 1): pseudo unique en minuscules, description, partage d'activité (private | friends).
+  handle             String?  @unique
+  bio                String?  // 200 caractères max (zod)
+  activityVisibility String   @default("private")
+  avatar             Avatar?
+  friendshipsLow     Friendship[]  @relation("FriendLow")
+  friendshipsHigh    Friendship[]  @relation("FriendHigh")
+  invitesSent        FriendInvite[]
+  blocksMade         Block[]       @relation("BlockMaker")
+  blocksReceived     Block[]       @relation("BlockTarget")
+  chapterReviews ChapterReview[]
+  comments       Comment[]
+  notifications  Notification[] @relation("NotifRecipient")
+  notificationsSent Notification[] @relation("NotifActor")
+  activities Activity[]
 }
 
 // Livre interne, avec références externes par fournisseur (clé: provider + externalId).
@@ -41,6 +61,7 @@ model Book {
   publishedYear Int?
   createdAt     DateTime @default(now())
 
+  readingSessions ReadingSession[]
   externalRefs ExternalRef[]
   syncOps      SyncOp[]
   shelfItems   ShelfItem[]
@@ -51,6 +72,8 @@ model Book {
   chapterPlans BookChapters[]
   chaptersRead ChapterRead[]
   bookTags     BookTag[]
+  chapterReviews ChapterReview[]
+  activities Activity[]
 }
 
 model ExternalRef {
@@ -131,6 +154,7 @@ model ReadingNote {
 }
 
 model Review {
+  spoilerAll Boolean @default(false)
   id         String   @id @default(cuid())
   userId     String
   bookId     String
@@ -143,6 +167,8 @@ model Review {
   book       Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
 
   @@unique([userId, bookId])
+  comments Comment[]
+  @@index([bookId, visibility])
 }
 
 // File d'attente des changements à répercuter sur Goodreads. Exécutés dans le navigateur de l'utilisateur.
@@ -256,6 +282,9 @@ model EditionLink {
   frCoverUrl String?
   checkedAt  DateTime @default(now())
 
+  sourceRef String?
+
+  @@index([frIsbn13])
   @@index([status, checkedAt])
 }
 
@@ -271,4 +300,202 @@ model BookTag {
 
   @@unique([userId, bookId, slug])
   @@index([userId, slug])
+}
+
+// Photo de profil (JPEG 256x256 recadré par le navigateur, 120 Ko max). Servie seulement à soi et à ses amis.
+model Avatar {
+  userId    String   @id
+  mime      String   @default("image/jpeg")
+  data      Bytes
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Amitié réciproque N-à-N. Une ligne par paire: userLowId < userHighId (voir orderPair), donc pas de doublon A-B / B-A.
+model Friendship {
+  id            String   @id @default(cuid())
+  userLowId     String
+  userHighId    String
+  requestedById String   // userLowId ou userHighId: qui a invité
+  status        String   @default("accepted") // accepted (pending réservé à une future demande par pseudo)
+  createdAt     DateTime @default(now())
+  userLow       User     @relation("FriendLow", fields: [userLowId], references: [id], onDelete: Cascade)
+  userHigh      User     @relation("FriendHigh", fields: [userHighId], references: [id], onDelete: Cascade)
+
+  @@unique([userLowId, userHighId])
+  @@index([userHighId, status])
+  @@index([userLowId, status])
+}
+
+// Invitation à usage unique. Seule l'empreinte SHA-256 du jeton est stockée (le lien le contient, jamais conservé).
+model FriendInvite {
+  id        String    @id @default(cuid())
+  inviterId String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  usedById  String?
+  createdAt DateTime  @default(now())
+  inviter   User      @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([inviterId, usedAt])
+}
+
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+  blocker   User     @relation("BlockMaker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("BlockTarget", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+model ChapterReview {
+  id         String   @id @default(cuid())
+  userId     String
+  bookId     String
+  chapter    Int      // >= 1, <= MAX_CHAPTERS (numérotation de l'exemplaire de l'auteur)
+  rating     Float?   // 0,25..5
+  content    String   @default("")
+  spoilerAll Boolean  @default(false)
+  visibility String   @default("private") // private (brouillon) | friends
+  hiddenAt   DateTime? // masqué par l'administrateur
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book       Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  comments   Comment[]
+
+  @@unique([userId, bookId, chapter])
+  @@index([bookId, chapter, visibility])
+}
+
+model Comment {
+  id              String   @id @default(cuid())
+  authorId        String
+  reviewId        String?
+  chapterReviewId String?
+  parentId        String?  // réponse à une autre réponse (une seule couche d'affichage)
+  content         String   // <= 2000
+  spoilerAll      Boolean  @default(false)
+  hiddenAt        DateTime?
+  deletedAt       DateTime? // supprimé mais conservé s'il a des réponses
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  author          User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  review          Review?        @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  chapterReview   ChapterReview? @relation(fields: [chapterReviewId], references: [id], onDelete: Cascade)
+  parent          Comment?  @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies         Comment[] @relation("Replies")
+
+  @@index([chapterReviewId, createdAt])
+  @@index([reviewId, createdAt])
+  @@index([parentId])
+  @@index([authorId, createdAt])
+}
+
+model Notification {
+  id              String    @id @default(cuid())
+  userId          String    // destinataire
+  actorId         String
+  kind            String    // chapter_review | chapter_comment | review_comment
+  bookId          String
+  chapter         Int?
+  chapterReviewId String?
+  reviewId        String?
+  commentId       String?
+  createdAt       DateTime  @default(now())
+  readAt          DateTime?
+  user            User      @relation("NotifRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor           User      @relation("NotifActor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@index([userId, bookId, chapter])
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String   // started | finished | review_shared | goal_reached
+  bookId    String?
+  payload   String?  // JSON minimal: { rating?: number, year?: number }. Jamais de texte d'avis.
+  dedupeKey String   @unique // ex. "started:<bookId>", "finished:<bookId>:2026", "review:<bookId>", "goal:2026"
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book?    @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+model ReadingSession {
+  id          String   @id @default(cuid())
+  userId      String
+  bookId      String?              // null = lecture libre
+  clientId    String?  @unique     // généré sur l'appareil: la file hors ligne rejouée ne double rien
+  startedAt   DateTime
+  durationSec Int                  // 60..14400, après rognage
+  localDay    String               // "YYYY-MM-DD" en Europe/Paris, jour de startedAt
+  source      String               // timer | manual | estimate
+  startPage   Int?
+  endPage     Int?
+  pages       Int?                 // déclarées = endPage - startPage (>= 0)
+  chapters    Int?                 // nombre de chapitres cochés à la fin de séance
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book        Book?    @relation(fields: [bookId], references: [id], onDelete: SetNull)
+
+  @@index([userId, startedAt])
+  @@index([userId, localDay])
+  @@index([userId, bookId])
+}
+
+model GameProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  enabled       Boolean  @default(true)   // « Masquer la gamification » = false (4.9)
+  dailyGoalMin  Int?                      // objectif quotidien en minutes (null = aucun), 5..600
+  pagesPerHour  Int?                      // vitesse personnelle mesurée ou saisie (10..150)
+  rankOptIn     Boolean  @default(false)
+  keepAwake     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Challenge {
+  id         String   @id @default(cuid())
+  ownerId    String
+  title      String               // 1..80, par défaut généré (« 3 h de lecture cette semaine »)
+  metric     String               // books | minutes | pages | dayswithmin | streak | chapters
+  target     Int                  // 1..100000 (bornes par métrique, 2.3)
+  dailyMin   Int?                 // seulement pour dayswithmin (5..600)
+  periodKind String               // day | week | month | year | custom
+  startDay   String               // "YYYY-MM-DD" inclus (Europe/Paris)
+  endDay     String               // inclus
+  scope      String   @default("personal") // personal | friends
+  doneAt     DateTime?            // premier instant où la cible est atteinte (figé)
+  archivedAt DateTime?
+  createdAt  DateTime @default(now())
+  owner      User     @relation("ChallengeOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members    ChallengeMember[]
+
+  @@index([ownerId, endDay])
+}
+
+model ChallengeMember {
+  id          String   @id @default(cuid())
+  challengeId String
+  userId      String
+  status      String   @default("accepted") // invited | accepted | declined | left
+  doneAt      DateTime?
+  joinedAt    DateTime @default(now())
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user        User      @relation("ChallengeMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, userId])
+  @@index([userId, status])
 }

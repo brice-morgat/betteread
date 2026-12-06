@@ -1,11 +1,13 @@
+import { inviteDestination } from "@/lib/inviteDestination";
 import { AuthForm } from "@/components/AuthForm";
 import { ClearPageCache } from "@/components/ClearPageCache";
 
-export default function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ callbackUrl?: string | string[] }> }) {
+  const destination = inviteDestination((await searchParams).callbackUrl);
   return (
     <>
       <ClearPageCache />
-      <AuthForm mode="login" />
+      <AuthForm destination={destination} mode="login" />
     </>
   );
 }

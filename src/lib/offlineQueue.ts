@@ -6,7 +6,7 @@
 export interface QueueItem {
   /** Note: son clientId. Avis: `review:<userId>:<ref>`. Chapitre: `chapter:<userId>:<ref>:<n>` (un seul par chapitre, le dernier état gagne). */
   id: string;
-  kind: "note" | "review" | "chapter";
+  kind: "note" | "review" | "chapter" | "session";
   /** Compte qui a écrit (absent sur les éléments créés avant ce champ). */
   userId?: string;
   ref: string;

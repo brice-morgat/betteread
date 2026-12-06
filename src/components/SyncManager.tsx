@@ -110,7 +110,7 @@ export function SyncManager({ userId }: { userId: string }) {
               {stuck.map((i) => (
                 <li key={i.id} className="rounded-md border border-background/30 p-2">
                   <p className="opacity-70">
-                    {i.kind === "note" ? "Note" : i.kind === "chapter" ? "Chapitre" : "Avis"}
+                    {i.kind === "session" ? "Séance" : i.kind === "note" ? "Note" : i.kind === "chapter" ? "Chapitre" : "Avis"}
                     {typeof i.payload.rating === "number" && ` (${i.payload.rating}/5)`} ·{" "}
                     {i.failure === "refused" ? "refusé par le serveur" : "nouvel essai plus tard"}
                   </p>
@@ -120,8 +120,8 @@ export function SyncManager({ userId }: { userId: string }) {
                       : String(i.payload.content ?? "")}
                   </p>
                   <div className="mt-1 flex gap-4">
-                    <a href={`/book/${encodeURIComponent(i.ref)}`} className="underline">
-                      Voir le livre
+                    <a href={i.kind === "session" ? "/stats" : `/book/${encodeURIComponent(i.ref)}`} className="underline">
+                      {i.kind === "session" ? "Voir mes séances" : "Voir le livre"}
                     </a>
                     <button
                       onClick={() => confirm("Effacer définitivement cette écriture ?") && discardPending(i.id)}

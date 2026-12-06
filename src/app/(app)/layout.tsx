@@ -9,7 +9,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const session = await auth();
   const direct = !!session?.user?.id && (await hasSession(session.user.id));
   // Items futurs (Fil, Progrès): s'activent ici quand leur lot est livré, ex. getNavItems({ feed: true }); pastilles: badges={{ feed: n }}.
-  const items = getNavItems();
+  const items = getNavItems({ stats: true });
   return (
     // Décalage du contenu selon la famille: téléphone = barre basse, tablette = rail 80 px, bureau = barre latérale 224 px.
     <div className="md:pl-[calc(5rem+var(--safe-l))] xl:pl-[calc(14rem+var(--safe-l))]">

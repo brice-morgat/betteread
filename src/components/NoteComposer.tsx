@@ -1,5 +1,6 @@
 "use client";
 
+import { MessageField } from "./MessageField";
 import { useState } from "react";
 import { saveNote } from "@/lib/offlineClient";
 import type { NoteDTO } from "@/lib/schemas";
@@ -57,9 +58,9 @@ export function NoteComposer({
 
   return (
     <form onSubmit={submit} className="space-y-2">
-      <textarea
+      <MessageField
         value={content}
-        onChange={(e) => setContent(e.target.value)}
+        onValue={setContent}
         rows={3}
         maxLength={5000}
         autoFocus={autoFocus}

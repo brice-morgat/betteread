@@ -152,7 +152,7 @@ const isOutage = (e: unknown) => !(e instanceof HttpError) || e.status >= 500 ||
 const MAX_PARALLEL = 3;
 let running = 0;
 const waiting: (() => void)[] = [];
-async function throttled<T>(task: () => Promise<T>): Promise<T> {
+export async function throttled<T>(task: () => Promise<T>): Promise<T> {
   if (running >= MAX_PARALLEL) await new Promise<void>((go) => waiting.push(go));
   else running++;
   try {

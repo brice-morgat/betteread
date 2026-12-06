@@ -1,5 +1,6 @@
 "use client";
 
+import { MessageField } from "./MessageField";
 import { useEffect, useState } from "react";
 import { currentUser, saveReview } from "@/lib/offlineClient";
 import type { NoteDTO, ReviewDTO } from "@/lib/schemas";
@@ -123,9 +124,9 @@ export function ReviewEditor({
         ))}
         {rating && <span className="ml-2 text-sm text-muted">{rating}/5</span>}
       </div>
-      <textarea
+      <MessageField
         value={content}
-        onChange={(e) => update({ rating, content: e.target.value })}
+        onValue={(content) => update({ rating, content })}
         rows={8}
         maxLength={20000}
         placeholder="Ce que vous avez pensé du livre…"

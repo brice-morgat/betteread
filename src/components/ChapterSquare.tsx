@@ -32,7 +32,6 @@ export const ChapterSquare = forwardRef<
       ref={ref}
       type="button"
       onClick={onClick}
-      aria-disabled={locked || undefined}
       aria-pressed={selected}
       aria-label={
         squareLabel(chapter, read, hasNotes ? (noteCount ?? 1) : 0, unread, title) +
