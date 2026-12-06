@@ -1,0 +1,9 @@
+# Sauvegarde quotidienne (voir betteread-backup.timer). Adaptez WorkingDirectory si l'installation est ailleurs.
+[Unit]
+Description=Sauvegarde BetterRead
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/betteread
+ExecStart=/bin/sh deploy/backup.sh

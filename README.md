@@ -20,6 +20,8 @@ Le service worker (hors ligne) n'est actif qu'en production: `npm run build && n
 
 Tests: `npm test`. Contrôles: `npx tsc --noEmit` et `npm run lint`.
 
+Mise en ligne sur un serveur Linux (Docker, HTTPS automatique, sauvegardes): voir [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
+
 ## Goodreads: avertissement
 
 L'API officielle de Goodreads est fermée. La synchronisation utilise **votre** session Goodreads: soit confiée au serveur BetterRead (connexion directe, avec l'extension du dossier `extension/`), soit par un script ou un favori exécuté sur goodreads.com. C'est une approche non officielle, fragile, qui peut contrevenir aux conditions d'utilisation de Goodreads: à utiliser en connaissance de cause, sur votre propre compte. Elle est désactivée tant que vous ne l'activez pas dans les Réglages.

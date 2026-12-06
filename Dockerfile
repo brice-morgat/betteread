@@ -23,10 +23,13 @@ COPY --from=build /app/.next ./.next
 COPY --from=build /app/public ./public
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/scripts ./scripts
+COPY --from=build /app/docker-entrypoint.sh ./docker-entrypoint.sh
 COPY --from=build /app/package.json /app/next.config.ts /app/tsconfig.json ./
 # Base et sauvegardes appartiennent à l'utilisateur non privilégié (les volumes neufs en héritent).
 RUN mkdir -p /data /backups .next/cache && chown node:node /data /backups .next/cache
 USER node
 EXPOSE 3000
-# Applique les migrations en attente, puis démarre.
-CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && exec node_modules/.bin/next start -p 3000"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s \
+  CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+# Le script d'entrée vérifie AUTH_SECRET, applique les migrations en attente, puis démarre.
+ENTRYPOINT ["sh", "/app/docker-entrypoint.sh"]

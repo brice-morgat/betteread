@@ -1,0 +1,25 @@
+# Alternative SANS Docker (Node 22). Voir « Sans Docker » dans docs/DEPLOIEMENT.md.
+# Prérequis: code dans /opt/betteread, `npm ci && npx prisma generate && npx prisma migrate deploy && npm run build`,
+# fichier /opt/betteread/.env (DATABASE_URL=file:/var/lib/betteread/betterread.db, AUTH_SECRET, APP_URL, AUTH_URL,
+# AUTH_TRUST_HOST=true, INVITE_CODE, TRUST_PROXY=true si proxy local), utilisateur `betteread`.
+# Installation: sudo cp deploy/betteread.service /etc/systemd/system/ && sudo systemctl enable --now betteread
+[Unit]
+Description=BetterRead
+After=network.target
+
+[Service]
+User=betteread
+WorkingDirectory=/opt/betteread
+EnvironmentFile=/opt/betteread/.env
+Environment=NODE_ENV=production
+# Ajustez le chemin de node (which node). Écoute seulement en local: placez Caddy/nginx devant.
+ExecStartPre=/opt/betteread/node_modules/.bin/prisma migrate deploy
+ExecStart=/opt/betteread/node_modules/.bin/next start -p 3000 -H 127.0.0.1
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/opt/betteread /var/lib/betteread
+
+[Install]
+WantedBy=multi-user.target

@@ -1,8 +1,12 @@
-# Proxy HTTPS. Le certificat est obtenu et renouvelé automatiquement.
+# Proxy HTTPS. Le certificat est obtenu et renouvelé automatiquement (Let's Encrypt), DOMAIN vient de .env.
 # Par défaut, Caddy ignore les en-têtes X-Forwarded-* envoyés par les visiteurs et les remplace:
 # l'application peut donc s'y fier (TRUST_PROXY=true).
 {$DOMAIN} {
 	encode zstd gzip
-	header Strict-Transport-Security "max-age=31536000"
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
 	reverse_proxy app:3000
 }
