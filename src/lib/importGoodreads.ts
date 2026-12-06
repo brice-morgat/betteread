@@ -221,7 +221,7 @@ async function importShelves(
   s: ImportSummary,
 ) {
   for (const name of plan.addShelves) {
-    const list = await createList(userId, name, tx);
+    const list = await createList(userId, name, tx, { source: "goodreads" });
     await addToList(userId, list.id, bookId, tx);
     s.listsAdded++;
   }

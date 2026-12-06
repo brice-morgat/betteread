@@ -1,6 +1,7 @@
 import type { Book } from "@prisma/client";
 import { db, type DbClient } from "./db";
 import { findSameWork } from "./duplicateBooks";
+import { isListSort, sortItems, type ListSort } from "./listSort";
 import { getBookById } from "./providers/aggregate";
 import type { MergedBook } from "./providers/types";
 
@@ -185,13 +186,131 @@ export function listName(name: string): string {
   return reserved ? `${name.trim()} (liste)` : name;
 }
 
-export async function createList(userId: string, name: string, client: DbClient = db) {
+export const DESCRIPTION_MAX = 500;
+export const LIST_NAME_MAX = 60;
+
+/** Description nettoyée: espaces retirés, vide -> null, au plus 500 caractères. */
+export function cleanDescription(raw: string | null | undefined): string | null {
+  const text = (raw ?? "").trim();
+  if (text.length > DESCRIPTION_MAX) throw new Error(`La description ne peut pas dépasser ${DESCRIPTION_MAX} caractères.`);
+  return text || null;
+}
+
+/** Crée la liste (ou renvoie celle du même nom, inchangée). `source: "goodreads"` marque aussi une liste existante. */
+export async function createList(
+  userId: string,
+  name: string,
+  client: DbClient = db,
+  opts: { description?: string | null; source?: "local" | "goodreads" } = {},
+) {
   const safe = listName(name);
   return client.shelf.upsert({
     where: { userId_name: { userId, name: safe } },
-    create: { userId, name: safe, kind: "custom" },
-    update: {},
+    create: { userId, name: safe, kind: "custom", description: cleanDescription(opts.description), source: opts.source ?? "local" },
+    update: opts.source === "goodreads" ? { source: "goodreads" } : {},
   });
+}
+
+export interface ListPatch {
+  name?: string;
+  description?: string | null;
+  sort?: ListSort;
+}
+
+/** Modifie nom, description ou tri d'une liste personnalisée de l'utilisateur. */
+export async function updateList(userId: string, shelfId: string, patch: ListPatch, client: DbClient = db) {
+  const shelf = await ownCustomShelf(userId, shelfId, client);
+  if (!shelf) throw new Error("Liste introuvable");
+  const data: { name?: string; description?: string | null; sort?: ListSort } = {};
+
+  if (patch.name !== undefined) {
+    const trimmed = patch.name.trim();
+    if (trimmed.length < 1 || trimmed.length > LIST_NAME_MAX) throw new Error(`Le nom doit compter de 1 à ${LIST_NAME_MAX} caractères.`);
+    const safe = listName(trimmed);
+    if (safe !== shelf.name) {
+      if (shelf.source === "goodreads") throw new Error("Cette liste vient de Goodreads: son nom ne peut pas changer.");
+      const clash = await client.shelf.findFirst({ where: { userId, name: safe, NOT: { id: shelf.id } } });
+      if (clash) throw new Error("Une liste porte déjà ce nom.");
+      data.name = safe;
+    }
+  }
+  if (patch.description !== undefined) data.description = cleanDescription(patch.description);
+  if (patch.sort !== undefined) {
+    if (!isListSort(patch.sort)) throw new Error("Tri inconnu");
+    data.sort = patch.sort;
+  }
+  if (Object.keys(data).length === 0) return shelf;
+  return client.shelf.update({ where: { id: shelf.id }, data });
+}
+
+const authorsOf = (json: string): string[] => {
+  try {
+    const a = JSON.parse(json);
+    return Array.isArray(a) ? a.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+/** Aperçu des listes personnalisées pour /lists: nombre de livres et 4 premières couvertures (ordre de la liste). */
+export async function listOverview(userId: string) {
+  const shelves = await db.shelf.findMany({
+    where: { userId, kind: "custom" },
+    orderBy: { createdAt: "asc" },
+    include: { _count: { select: { items: true } } },
+  });
+  return Promise.all(
+    shelves.map(async (s) => {
+      const items = await db.shelfItem.findMany({
+        where: { shelfId: s.id },
+        orderBy: { addedAt: "desc" },
+        include: { book: true },
+      });
+      const sorted = sortItems(
+        items.map((i) => ({ addedAt: i.addedAt, title: i.book.title, authors: authorsOf(i.book.authors), book: i.book })),
+        isListSort(s.sort) ? s.sort : "added",
+      );
+      // Les couvertures présentes d'abord: la mosaïque ne montre une tuile vide que faute de livres avec image.
+      const covered = sorted.filter((i) => i.book.coverUrl).slice(0, 4);
+      return {
+        id: s.id,
+        name: s.name,
+        description: s.description,
+        source: s.source,
+        count: s._count.items,
+        books: covered.map((i) => i.book),
+      };
+    }),
+  );
+}
+
+/** Détail d'une liste de l'utilisateur (null si elle n'existe pas ou appartient à un autre): livres triés + statut de chacun. */
+export async function getList(userId: string, shelfId: string, client: DbClient = db) {
+  const shelf = await ownCustomShelf(userId, shelfId, client);
+  if (!shelf) return null;
+  const items = await client.shelfItem.findMany({
+    where: { shelfId },
+    include: { book: { include: { externalRefs: true } } },
+  });
+  const statusItems = items.length
+    ? await client.shelfItem.findMany({
+        where: { bookId: { in: items.map((i) => i.bookId) }, shelf: { userId, kind: { in: STATUSES } } },
+        include: { shelf: true },
+      })
+    : [];
+  const statusOf = new Map(statusItems.map((s) => [s.bookId, s.shelf.kind as Status]));
+  const sort: ListSort = isListSort(shelf.sort) ? shelf.sort : "added";
+  const books = sortItems(
+    items.map((i) => ({
+      addedAt: i.addedAt,
+      title: i.book.title,
+      authors: authorsOf(i.book.authors),
+      book: i.book,
+      status: statusOf.get(i.bookId) ?? null,
+    })),
+    sort,
+  );
+  return { shelf: { ...shelf, sort }, books };
 }
 
 async function ownCustomShelf(userId: string, shelfId: string, client: DbClient = db) {

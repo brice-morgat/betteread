@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
@@ -10,6 +11,7 @@ import {
   getState,
   removeFromList,
   setStatus,
+  updateList,
 } from "@/lib/library";
 import { serverSync } from "@/lib/goodreadsServerSync";
 import { hasSession } from "@/lib/goodreadsSession";
@@ -28,8 +30,20 @@ const schema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("list-add"), ref, shelfId: z.string().min(1) }),
   z.object({ action: z.literal("list-remove"), ref, shelfId: z.string().min(1) }),
-  z.object({ action: z.literal("list-create"), name: z.string().trim().min(1).max(60), ref: ref.optional() }),
+  z.object({
+    action: z.literal("list-create"),
+    name: z.string().trim().min(1).max(60),
+    description: z.string().max(500).optional(),
+    ref: ref.optional(),
+  }),
   z.object({ action: z.literal("list-delete"), shelfId: z.string().min(1) }),
+  z.object({
+    action: z.literal("list-update"),
+    shelfId: z.string().min(1),
+    name: z.string().trim().min(1).max(60).optional(),
+    description: z.string().max(500).nullable().optional(),
+    sort: z.enum(["added", "title", "author"]).optional(),
+  }),
 ]);
 
 export async function POST(req: Request) {
@@ -77,13 +91,20 @@ export async function POST(req: Request) {
         await removeFromList(userId, a.shelfId, bookId!);
         break;
       case "list-create": {
-        const list = await createList(userId, a.name);
+        const list = await createList(userId, a.name, undefined, { description: a.description });
         if (bookId) await addToList(userId, list.id, bookId);
         break;
       }
       case "list-delete":
         await deleteList(userId, a.shelfId);
         break;
+      case "list-update":
+        await updateList(userId, a.shelfId, { name: a.name, description: a.description, sort: a.sort });
+        break;
+    }
+    if (a.action.startsWith("list-")) {
+      revalidatePath("/lists");
+      if ("shelfId" in a) revalidatePath(`/lists/${a.shelfId}`);
     }
 
     // Après la réponse: l'écran n'attend pas Goodreads.

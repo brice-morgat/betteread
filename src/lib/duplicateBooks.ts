@@ -66,6 +66,13 @@ export async function mergeBookInto(keepId: string, dropId: string, client: DbCl
     });
     if (!has) await client.chapterRead.update({ where: { id: row.id }, data: { bookId: keepId } });
   }
+  // Étiquettes personnelles: même règle (clé unique utilisateur + livre + trope).
+  for (const row of await client.bookTag.findMany({ where: { bookId: dropId } })) {
+    const has = await client.bookTag.findUnique({
+      where: { userId_bookId_slug: { userId: row.userId, bookId: keepId, slug: row.slug } },
+    });
+    if (!has) await client.bookTag.update({ where: { id: row.id }, data: { bookId: keepId } });
+  }
   for (const row of await client.review.findMany({ where: { bookId: dropId } })) {
     const has = await client.review.findUnique({ where: { userId_bookId: { userId: row.userId, bookId: keepId } } });
     if (!has) await client.review.update({ where: { id: row.id }, data: { bookId: keepId } });

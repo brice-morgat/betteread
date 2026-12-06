@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { auth } from "@/auth";
 import { BookCover } from "@/components/BookCover";
-import { CreateListForm, DeleteListButton } from "@/components/ListsManager";
+import { ListCard } from "@/components/ListCard";
+import { CreateListForm } from "@/components/ListsManager";
 import { ReadingCard } from "@/components/ReadingCard";
 import { ReadingGoalCard } from "@/components/ReadingGoalCard";
 import { SyncGoodreadsButton } from "@/components/SyncGoodreadsButton";
@@ -9,7 +10,7 @@ import { healCovers } from "@/lib/coverHeal";
 import { db } from "@/lib/db";
 import { GOAL_MIN_YEAR, currentYear } from "@/lib/goals";
 import { getGoalProgress, readCountsForYear } from "@/lib/goalsDb";
-import { bookHrefSync, getState } from "@/lib/library";
+import { bookHrefSync, getState, listOverview } from "@/lib/library";
 
 const parseAuthors = (s: string): string[] => {
   try {
@@ -32,7 +33,7 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
 
   const link = await db.syncLink.findUnique({ where: { userId_provider: { userId, provider: "goodreads" } } });
   const shelves = await db.shelf.findMany({
-    where: { userId },
+    where: { userId, kind: { not: "custom" } },
     orderBy: { createdAt: "asc" },
     include: {
       items: {
@@ -41,11 +42,16 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
       },
     },
   });
+  // Listes thématiques: 4 couvertures au plus par carte (pas de rapprochement de couvertures en cascade).
+  const custom = await listOverview(userId);
 
   // Couvertures absentes ou devinées à l'import: on les remplace par celles des fournisseurs (comme la fiche).
-  const allBooks = new Map(shelves.flatMap((s) => s.items.map((i) => [i.book.id, i.book] as const)));
+  const allBooks = new Map([
+    ...shelves.flatMap((s) => s.items.map((i) => [i.book.id, i.book] as const)),
+    ...custom.flatMap((c) => c.books.map((b) => [b.id, b] as const)),
+  ]);
   const healed = await healCovers([...allBooks.values()]);
-  for (const { book } of shelves.flatMap((s) => s.items)) {
+  for (const book of allBooks.values()) {
     const url = healed.get(book.id);
     if (url) book.coverUrl = url;
   }
@@ -53,7 +59,6 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
   const byKind = (kind: string) => shelves.find((s) => s.kind === kind);
   const reading = byKind("reading")?.items ?? [];
   const readingStates = await Promise.all(reading.map((i) => getState(userId, i.bookId)));
-  const custom = shelves.filter((s) => s.kind === "custom");
 
   const row = (items: typeof reading, empty: string) =>
     items.length === 0 ? (
@@ -120,21 +125,24 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
         {row(byKind("read")?.items ?? [], "Aucun livre terminé pour le moment.")}
       </section>
 
-      {custom.map((s) => (
-        <section key={s.id}>
-          <div className="mb-3 flex items-baseline gap-3">
-            <h2 className="font-serif text-xl font-semibold">
-              {s.name} ({s.items.length})
-            </h2>
-            <DeleteListButton shelfId={s.id} name={s.name} />
-          </div>
-          {row(s.items, "Liste vide: ajoutez des livres depuis leur fiche.")}
-        </section>
-      ))}
+      <section>
+        <h2 className="mb-3 font-serif text-xl font-semibold">Mes listes thématiques ({custom.length})</h2>
+        {custom.length === 0 ? (
+          <p className="text-sm text-muted">Aucune liste pour le moment: créez-en une ci-dessous, par exemple « Médiéval ».</p>
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {custom.map((s) => (
+              <li key={s.id}>
+                <ListCard id={s.id} name={s.name} count={s.count} description={s.description} covers={s.books} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section>
         <h2 className="mb-3 font-serif text-xl font-semibold">Créer une liste</h2>
-        <CreateListForm />
+        <CreateListForm existing={custom.map((c) => c.name)} />
       </section>
     </div>
   );

@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { BookActions } from "@/components/BookActions";
 import { BookCover } from "@/components/BookCover";
 import { GenreTags } from "@/components/GenreTags";
+import { TropeTags } from "@/components/TropeTags";
 import { Ratings }from "@/components/Ratings";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { ExpandableText } from "@/components/ExpandableText";
@@ -16,6 +17,9 @@ import { buildRecap } from "@/lib/chapterRecap";
 import { EMPTY_CHAPTERS, getChapterState } from "@/lib/chapters";
 import { getReview, listNotes } from "@/lib/notes";
 import { loadBook } from "@/lib/bookFallback";
+import { listTags } from "@/lib/bookTags";
+import { getLang } from "@/lib/lang";
+import { detectTropes, withoutTropeGenres } from "@/lib/tropes";
 import { goodreadsReviewUrl } from "@/lib/goodreadsLinks";
 import { ProviderUnavailableError } from "@/lib/providers/http";
 
@@ -53,6 +57,14 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
   // Récap: livre terminé et au moins une note rattachée à un chapitre; sinon la section n'existe pas.
   const recap = library.status === "read" ? buildRecap(notes, chapters.total, chapters.titles) : null;
   const goodreadsUrl = await goodreadsReviewUrl(library.bookId, book);
+  const lang = await getLang();
+  const personalTropes = library.bookId ? await listTags(userId, library.bookId) : [];
+  const detectedTropes = detectTropes({
+    title: book.title,
+    authors: book.authors,
+    description: book.description,
+    genres: book.genres,
+  });
 
   return (
     <>
@@ -69,7 +81,8 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
               .filter(Boolean)
               .join(" · ")}
           </p>
-          <GenreTags genres={book.genres} />
+          <GenreTags genres={withoutTropeGenres(book.genres)} />
+          <TropeTags bookRef={book.id} detected={detectedTropes} initialPersonal={personalTropes} lang={lang} />
           <div className="mt-4">
             <Ratings ratings={book.ratings} />
           </div>

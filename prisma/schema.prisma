@@ -26,6 +26,7 @@ model User {
   readingGoals ReadingGoal[]
   chapterPlans BookChapters[]
   chaptersRead ChapterRead[]
+  bookTags     BookTag[]
 }
 
 // Livre interne, avec références externes par fournisseur (clé: provider + externalId).
@@ -49,6 +50,7 @@ model Book {
   grSnapshots  GoodreadsSnapshot[]
   chapterPlans BookChapters[]
   chaptersRead ChapterRead[]
+  bookTags     BookTag[]
 }
 
 model ExternalRef {
@@ -73,6 +75,10 @@ model Shelf {
   // to-read | reading | read | custom
   kind      String   @default("custom")
   createdAt DateTime @default(now())
+  description String?                         // jusqu'à 500 caractères
+  sort        String   @default("added")      // added | title | author
+  source      String   @default("local")      // local | goodreads (renommage interdit)
+  updatedAt   DateTime @default(now()) @updatedAt
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   items     ShelfItem[]
 
@@ -233,4 +239,36 @@ model ChapterRead {
 
   @@unique([userId, bookId, chapter])
   @@index([userId, bookId])
+}
+
+// Édition française retrouvée pour une œuvre connue par titre + auteur (anglais ou autre).
+model EditionLink {
+  id         String   @id @default(cuid())
+  key        String   @unique   // norm(titre sans tome/sous-titre) + "|" + nom de famille normalisé du 1er auteur
+  title      String             // titre source (tel qu'affiché dans la rangée)
+  author     String
+  status     String             // found | none
+  method     String?            // wikipedia | intitle-en | free-query
+  frTitle    String?
+  frAuthors  String?            // JSON string[]
+  frIsbn13   String?
+  frGoogleId String?
+  frCoverUrl String?
+  checkedAt  DateTime @default(now())
+
+  @@index([status, checkedAt])
+}
+
+// Trope/étiquette personnelle posée par l'utilisateur sur un livre.
+model BookTag {
+  id        String   @id @default(cuid())
+  userId    String
+  bookId    String
+  slug      String   // slug du catalogue (pas de saisie libre au départ)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId, slug])
+  @@index([userId, slug])
 }
