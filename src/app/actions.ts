@@ -14,6 +14,7 @@ import { deleteGoal, setGoal } from "@/lib/goalsDb";
 import { goalInput } from "@/lib/schemas";
 import { checkGoalReached } from "@/lib/social/activity";
 import { dismissConflict, dismissOp, retryOp, saveGoodreadsAccount } from "@/lib/syncState";
+import { removeSubscription, saveSubscription } from "@/lib/push";
 
 export async function setLang(lang: "fr" | "all") {
   (await cookies()).set("br_lang", lang, { maxAge: 60 * 60 * 24 * 365, path: "/", sameSite: "lax" });
@@ -111,5 +112,29 @@ export async function removeReadingGoal(year: unknown): Promise<{ error?: string
   await deleteGoal(userId, year);
   revalidatePath("/lists");
   revalidatePath("/");
+  return {};
+}
+
+type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };
+
+function isPushSubscriptionInput(v: unknown): v is PushSubscriptionInput {
+  if (!v || typeof v !== "object") return false;
+  const o = v as Record<string, unknown>;
+  const keys = o.keys as Record<string, unknown> | undefined;
+  return typeof o.endpoint === "string" && typeof keys?.p256dh === "string" && typeof keys?.auth === "string";
+}
+
+/** Abonne cet appareil aux notifications push (reçu du navigateur après `pushManager.subscribe`). */
+export async function subscribePush(sub: unknown): Promise<{ error?: string }> {
+  const userId = await sessionUserId();
+  if (!isPushSubscriptionInput(sub)) return { error: "Abonnement invalide" };
+  await saveSubscription(userId, sub);
+  return {};
+}
+
+export async function unsubscribePush(endpoint: unknown): Promise<{ error?: string }> {
+  await sessionUserId();
+  if (typeof endpoint !== "string") return { error: "Requête invalide" };
+  await removeSubscription(endpoint);
   return {};
 }

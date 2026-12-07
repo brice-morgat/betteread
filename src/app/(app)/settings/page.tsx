@@ -3,6 +3,7 @@ import { auth, signOut } from "@/auth";
 import { GoodreadsConnect } from "@/components/GoodreadsConnect";
 import { GoodreadsTransfer } from "@/components/GoodreadsTransfer";
 import { LangToggle } from "@/components/LangToggle";
+import { PushNotifications } from "@/components/PushNotifications";
 import { SyncState } from "@/components/SyncState";
 import { ThemePicker } from "@/components/ThemePicker";
 import { getAccent, getTheme } from "@/lib/theme";
@@ -50,6 +51,13 @@ export default async function SettingsPage() {
           En français, la recherche et les suggestions se limitent aux éditions françaises.
         </p>
         <LangToggle lang={lang} />
+      </section>
+
+      <section className="mt-8">
+        <h2 className="mb-1 font-medium">Notifications</h2>
+        <div className="mt-3">
+          <PushNotifications publicKey={process.env.VAPID_PUBLIC_KEY ?? null} />
+        </div>
       </section>
 
       <section className="mt-8" id="gamification">

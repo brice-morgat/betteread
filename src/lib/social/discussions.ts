@@ -6,6 +6,7 @@
 import { db } from "../db";
 import { RateLimiter } from "../rateLimit";
 import { friendIdsOf, MAX_FRIENDS } from "./access";
+import { pushNotify } from "./notifications";
 
 export const MAX_CHAPTER_REVIEW = 5000;
 export const MAX_COMMENT = 2000;
@@ -273,7 +274,10 @@ async function notifyFriendsOfReview(userId: string, bookId: string, chapter: nu
   const data = friends
     .filter((id) => !done.has(id))
     .map((id) => ({ userId: id, actorId: userId, kind: "chapter_review", bookId, chapter, chapterReviewId }));
-  if (data.length) await db.notification.createMany({ data });
+  if (data.length) {
+    await db.notification.createMany({ data });
+    void pushNotify(data.map((d) => d.userId), "chapter_review", userId, bookId, chapter);
+  }
 }
 
 /** Supprime mon avis du chapitre, ses réponses (cascade) et les notifications qui s'y rapportent. */
@@ -347,6 +351,7 @@ export async function addComment(
         commentId: comment.id,
       })),
     });
+  if (recipients.size) void pushNotify([...recipients], "chapter_comment", userId, review.bookId, review.chapter);
   return comment;
 }
 

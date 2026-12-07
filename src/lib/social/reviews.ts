@@ -2,6 +2,7 @@ import { condenseInputFrom, hasCondenseMaterial } from "../condense";
 import { db, type DbClient } from "../db";
 import { areFriends, friendIdsOf } from "./access";
 import { limit, missing, SocialError } from "./http";
+import { pushNotify } from "./notifications";
 
 /** Avis final partagé et réponses (docs/specs/social.md, lot 2). Le partage est un état LOCAL: rien ne part vers Goodreads. */
 export const REVIEWS_PAGE = 20;
@@ -88,10 +89,12 @@ export async function setReviewSharing(
     if (first) {
       await client.activity.create({ data: { userId, kind: "review_shared", bookId, dedupeKey: key } });
       const friends = await friendIdsOf(userId, client);
-      if (friends.length)
+      if (friends.length) {
         await client.notification.createMany({
           data: friends.map((to) => ({ userId: to, actorId: userId, kind: "review_shared", bookId, reviewId: review.id })),
         });
+        void pushNotify(friends, "review_shared", userId, bookId, null);
+      }
     }
   }
   return getShareState(userId, bookId, client);
@@ -265,10 +268,12 @@ export async function addReviewComment(
   const recipients = [...new Set([review.userId, parentAuthor, ...participants.map((p) => p.authorId)])].filter(
     (to): to is string => !!to && to !== userId && knowsMe.has(to) && seesReview.has(to),
   );
-  if (recipients.length)
+  if (recipients.length) {
     await client.notification.createMany({
       data: recipients.map((to) => ({ userId: to, actorId: userId, kind: "review_comment", bookId: review.bookId, reviewId, commentId: comment.id })),
     });
+    void pushNotify(recipients, "review_comment", userId, review.bookId, null);
+  }
   return { id: comment.id };
 }
 

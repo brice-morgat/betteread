@@ -2,6 +2,7 @@
 import type { Prisma } from "@prisma/client";
 import { db, type DbClient } from "../db";
 import { bookHrefSync } from "../library";
+import { sendPush } from "../push";
 import { friendIdsOf } from "./access";
 
 export const NOTIF_PAGE = 20;
@@ -142,6 +143,23 @@ export async function notificationPulse(userId: string, client: DbClient = db) {
 }
 
 export const unreadCount = async (userId: string, client: DbClient = db) => (await notificationPulse(userId, client)).unread;
+
+/**
+ * Push best-effort pour une notification déjà créée (jamais dans la même transaction, jamais bloquant pour
+ * l'appelant: à lancer sans attendre juste après le commit).
+ */
+export async function pushNotify(recipientIds: string[], kind: string, actorId: string, bookId: string, chapter: number | null) {
+  if (!recipientIds.length) return;
+  const [actor, book] = await Promise.all([
+    db.user.findUnique({ where: { id: actorId }, select: { name: true, handle: true } }),
+    db.book.findUnique({ where: { id: bookId }, include: { externalRefs: { select: { provider: true, externalId: true } } } }),
+  ]);
+  if (!book) return;
+  const who = actor?.name || (actor?.handle ? `@${actor.handle}` : "Un ami");
+  const body = notificationText(kind, who, book.title, chapter);
+  const href = notificationHref(kind, bookHrefSync(book), chapter);
+  await Promise.all(recipientIds.map((id) => sendPush(id, { title: "BetterRead", body, url: href }).catch(() => {})));
+}
 
 export type MarkTarget = { all: true } | { ids: string[] } | { bookId: string; chapter: number };
 

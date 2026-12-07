@@ -45,6 +45,7 @@ model User {
   chapterReviews ChapterReview[]
   comments       Comment[]
   notifications  Notification[] @relation("NotifRecipient")
+  pushSubscriptions PushSubscription[]
   notificationsSent Notification[] @relation("NotifActor")
   activities Activity[]
 }
@@ -414,6 +415,19 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@index([userId, bookId, chapter])
+}
+
+// Un appareil = un abonnement push (Web Push, iOS 16.4+ une fois l'app installée sur l'écran d'accueil).
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Activity {
