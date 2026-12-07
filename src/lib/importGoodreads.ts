@@ -1,3 +1,4 @@
+import { enrichBareBook } from "./bookEnrich";
 import { findSameWork } from "./duplicateBooks";
 import type { Book } from "@prisma/client";
 import { db, type DbClient } from "./db";
@@ -263,7 +264,7 @@ const emptySummary = (total = 0): ImportSummary => ({
 });
 
 /** Une ligne, dans une transaction: tout est écrit (valeurs et référence) ou rien. Retourne ses compteurs. */
-async function importRow(tx: DbClient, userId: string, row: GoodreadsRow, opts: ImportOptions): Promise<ImportSummary> {
+async function importRow(tx: DbClient, userId: string, row: GoodreadsRow, opts: ImportOptions): Promise<ImportSummary & { bookId: string }> {
   const s = emptySummary();
   const { book, created } = await findOrCreateBook(tx, row);
   if (created) s.booksCreated++;
@@ -312,7 +313,7 @@ async function importRow(tx: DbClient, userId: string, row: GoodreadsRow, opts: 
     await writeSnapshot(userId, book.id, { ...base, reviewSeen: true }, conflicts, tx);
   }
   s.conflicts += Object.values(plan.decisions).filter((d) => d === "conflict").length;
-  return s;
+  return { ...s, bookId: book.id };
 }
 
 /** Import idempotent: relancer la même source ne crée aucun doublon. Les règles de fusion sont dans goodreadsMerge.ts. */
@@ -328,8 +329,11 @@ export async function importGoodreadsRows(
       const done = await db.$transaction((tx) => importRow(tx, userId, row, opts), { maxWait: 10_000, timeout: 20_000 });
       // Compteurs ajoutés seulement si la transaction a abouti.
       for (const key of Object.keys(done) as (keyof ImportSummary)[]) {
-        if (key !== "total" && key !== "errors") s[key] += done[key];
+        if (key !== "total" && key !== "errors" && key in s) s[key] += done[key];
       }
+      // Hors transaction (appel réseau possible): un livre sans ISBN ni référence est rapproché du catalogue.
+      // Jamais en test (pas de réseau là-bas): bookEnrich.test.ts exerce enrichBareBook directement.
+      if (!process.env.VITEST) await enrichBareBook(done.bookId).catch(() => {});
     } catch (e) {
       if (s.errors.length < 20) {
         s.errors.push({ title: row.title, message: e instanceof Error ? e.message : "Erreur" });
