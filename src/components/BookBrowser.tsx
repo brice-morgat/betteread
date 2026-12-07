@@ -6,6 +6,7 @@ import { ExpandableText } from "./ExpandableText";
 import { Sheet } from "./Sheet";
 import { BookActions } from "./BookActions";
 import { BookCover } from "./BookCover";
+import { GenreTags } from "./GenreTags";
 import { Ratings } from "./Ratings";
 import type { ListInfo } from "./useLibrary";
 import type { LibraryState } from "@/lib/library";
@@ -126,6 +127,7 @@ function BookPanel({ item, onClose }: { item: CoverItem; onClose: () => void }) 
             </div>
           </div>
         </div>
+        {book && <GenreTags genres={book.genres} />}
         <div className="mt-4 text-sm leading-relaxed">
           {book?.description ? (
             <ExpandableText text={book.description} />
